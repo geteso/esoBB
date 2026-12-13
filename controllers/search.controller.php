@@ -169,16 +169,20 @@ function init()
 		$this->eso->updateLastAction("");
 		
 		// Get the most common tags from the tags table and assign them a text-size class based upon their frequency.
-		// Cache result in session to avoid a full table scan on every page load.
-		$tagCacheKey = "tagCloud_" . $config["tablePrefix"];
-		if (empty($_SESSION["tagCloudCache"][$tagCacheKey]) ||
-			time() - $_SESSION["tagCloudCache"][$tagCacheKey]["time"] > $config["tagCloudCacheExpire"]) {
+		// Cache the result in one file for the whole forum.
+		$tagCacheKey = PATH_ROOT . "/sessions/tagCloud_" . $config["tablePrefix"] . ".json";
+		$tagCacheTime = @filemtime($tagCacheKey);
+		$cachedRows = $tagCacheTime ? json_decode((string)@file_get_contents($tagCacheKey), true) : null;
+		if (!is_array($cachedRows) || time() - $tagCacheTime > $config["tagCloudCacheExpire"]) {
+			// Mark the old copy fresh first, so requests arriving while this query runs keep using it instead of running it too.
+			if (is_array($cachedRows)) @touch($tagCacheKey);
 			$result = $this->eso->db->query("SELECT t.tag, COUNT(t.tag) AS count FROM {$config["tablePrefix"]}tags t LEFT JOIN {$config["tablePrefix"]}conversations c ON (t.conversationId=c.conversationId) WHERE c.private=0 AND c.posts>=1 GROUP BY t.tag ORDER BY count DESC LIMIT {$config["numberOfTagsInTagCloud"]}");
 			$cachedRows = array();
 			while ($row = $this->eso->db->fetchRow($result)) $cachedRows[] = $row;
-			$_SESSION["tagCloudCache"][$tagCacheKey] = array("time" => time(), "rows" => $cachedRows);
+			$tagCacheTemp = $tagCacheKey . "." . getmypid() . ".tmp";
+			if (@file_put_contents($tagCacheTemp, json_encode($cachedRows, JSON_INVALID_UTF8_SUBSTITUTE)) !== false) @rename($tagCacheTemp, $tagCacheKey);
+			else @unlink($tagCacheTemp);
 		}
-		$cachedRows = $_SESSION["tagCloudCache"][$tagCacheKey]["rows"];
 		$tags = array();
 		$rows = count($cachedRows);
 		for ($i = 1; $i <= $rows; $i++) {
