@@ -209,6 +209,10 @@ function upgrade_100e1()
 		$this->query("ALTER TABLE {$config["tablePrefix"]}members ADD COLUMN rememberMe enum('ask','always','never') NOT NULL default 'ask' AFTER showOnline");
 		$this->query("UPDATE {$config["tablePrefix"]}members SET rememberMe='" . defaultRememberMe() . "'");
 	}
+	if (!$this->numRows("SHOW COLUMNS FROM {$config["tablePrefix"]}members LIKE 'rememberHidePosts'"))
+		$this->query("ALTER TABLE {$config["tablePrefix"]}members ADD COLUMN rememberHidePosts tinyint(1) NOT NULL default '1' AFTER rememberMe");
+	if (!$this->numRows("SHOW COLUMNS FROM {$config["tablePrefix"]}members LIKE 'pageScroll'"))
+		$this->query("ALTER TABLE {$config["tablePrefix"]}members ADD COLUMN pageScroll enum('bar','pages','left','right') NOT NULL default 'bar' AFTER rememberHidePosts");
 
 	// Add indexes if they don't exist.
 	if (!$this->numRows("SHOW INDEX FROM {$config["tablePrefix"]}members WHERE Key_name='members_lastSeen'"))
@@ -243,6 +247,10 @@ function upgrade_100e1()
 		$this->query("ALTER TABLE {$config["tablePrefix"]}logins MODIFY COLUMN userAgent varchar(255) default NULL");
 		$this->query("UPDATE {$config["tablePrefix"]}logins SET userAgent=NULL");
 	}
+
+	// Add a column for hidden posts.
+	if (!$this->numRows("SHOW COLUMNS FROM {$config["tablePrefix"]}status LIKE 'hidePosts'"))
+		$this->query("ALTER TABLE {$config["tablePrefix"]}status ADD COLUMN hidePosts text AFTER draft");
 }
 
 // 1.0.0 delta 2 -> 1.0.0 delta 3

@@ -90,6 +90,7 @@ $queries[] = "CREATE TABLE {$config["tablePrefix"]}status (
 	starred tinyint(1) NOT NULL default '0',
 	lastRead smallint unsigned NOT NULL default '0',
 	draft text,
+	hidePosts text,
 	PRIMARY KEY  (conversationId, memberId)
 ) ENGINE={$config["storageEngine"]} DEFAULT CHARSET={$config["characterEncoding"]}";
 
@@ -113,6 +114,8 @@ $queries[] = "CREATE TABLE {$config["tablePrefix"]}members (
 	disableLinkAlerts tinyint(1) NOT NULL default '1',
 	showOnline tinyint(1) NOT NULL default '1',
 	rememberMe enum('ask','always','never') NOT NULL default 'ask',
+	rememberHidePosts tinyint(1) NOT NULL default '1',
+	pageScroll enum('bar','pages','left','right') NOT NULL default 'bar',
 	markedAsRead int unsigned default NULL,
 	lastSeen int unsigned default NULL,
 	lastAction varchar(191) default NULL,
