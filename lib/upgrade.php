@@ -202,6 +202,8 @@ function upgrade_100e1()
 		$this->query("ALTER TABLE {$config["tablePrefix"]}members ADD INDEX members_lastSeen (lastSeen)");
 	if (!$this->numRows("SHOW INDEX FROM {$config["tablePrefix"]}conversations WHERE Key_name='conversations_private_posts'"))
 		$this->query("ALTER TABLE {$config["tablePrefix"]}conversations ADD INDEX conversations_private_posts (private, posts)");
+	if (!$this->numRows("SHOW INDEX FROM {$config["tablePrefix"]}tags WHERE Key_name='tags_tag'"))
+		$this->query("ALTER TABLE {$config["tablePrefix"]}tags ADD INDEX tags_tag (tag)");
 
 	$versions = array("eso" => $versions["eso"], "schema" => $versions["schema"], "plugins" => $this->pluginVersions());
 

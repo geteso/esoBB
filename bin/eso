@@ -798,11 +798,14 @@ Options for any command:
   -h, --help                Show this help
 
 Options for install:
+  These are needed:
   --title, --description    The forum's title and description
   --base-url                The forum's address
-  --language                Its language pack (default: English (casual))
   --admin-user, --admin-email
-  --db-host (default: localhost), --db-user, --db-name
+  --db-user, --db-name
+  The rest are optional:
+  --language                Its language pack (default: English (casual))
+  --db-host                 (default: localhost)
   --table-prefix            (default: et_)
   --confirm-table-prefix    Overwrite the tables that have this prefix
   --charset, --storage-engine, --hashing-method
@@ -830,8 +833,9 @@ Options for export:
                             that new forums can be installed with
 
 Options for import:
-  --base-url, --db-host, --db-user, --db-name, --table-prefix,
-  --storage-engine, --friendly-urls, --mod-rewrite, --settings (like install)
+  --base-url, --db-user, --db-name  Needed, unless it's a dry run
+  --db-host, --table-prefix, --storage-engine, --friendly-urls, --mod-rewrite,
+  --settings                (like install)
   --confirm-table-prefix    Replace the tables that have this prefix, and any
                             files that are in uploads
   --send-email              Leave email on if the forum's address is different

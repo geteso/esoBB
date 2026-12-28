@@ -133,7 +133,8 @@ $queries[] = "DROP TABLE IF EXISTS {$config["tablePrefix"]}tags";
 $queries[] = "CREATE TABLE {$config["tablePrefix"]}tags (
 	tag varchar(31) NOT NULL,
 	conversationId int unsigned NOT NULL,
-	PRIMARY KEY  (conversationId, tag)
+	PRIMARY KEY  (conversationId, tag),
+	KEY tags_tag (tag)
 ) ENGINE={$config["storageEngine"]} DEFAULT CHARSET={$config["characterEncoding"]}";
 
 // Create the actions table.

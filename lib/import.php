@@ -242,6 +242,7 @@ function findConflicts()
 protected function uploads()
 {
 	$files = array();
+	if (!is_dir(PATH_UPLOADS)) return $files;
 	$items = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(PATH_UPLOADS, FilesystemIterator::SKIP_DOTS));
 	foreach ($items as $item) {
 		$name = "uploads/" . str_replace("\\", "/", $items->getSubPathname());
@@ -291,6 +292,7 @@ function import($settings, $newConfig)
 	global $config, $defaultConfig;
 	$config = $newConfig + $defaultConfig;
 	$installer = new Installer();
+	if ($folders = $installer->prepareFolders()) throw new Exception("These folders can't be created or aren't writeable: " . implode(", ", $folders) . ".");
 	if (!$lock = lockForum(true)) throw new Exception("The config folder isn't writeable.");
 	if ($installer->isInstalled()) throw new Exception("A forum has just been installed here.");
 

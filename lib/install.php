@@ -66,8 +66,9 @@ function checks()
 		foreach (array("plugins/", "skins/", "install/", "upgrade/") as $file) if (is_dir(PATH_ROOT . "/" . $file)) $filesToCheck[] = $file;
 	}
 	foreach ($filesToCheck as $file) {
-		if (!prepareFolder(PATH_INSTANCE . "/" . $file, in_array($file, array("cache/", "sessions/", "config/"))))
-			$fileErrors[] = $file ? $file : basename(PATH_INSTANCE) . "/";
+		$path = PATH_INSTANCE . "/$file";
+		while (!is_dir($path)) $path = dirname($path);
+		if (!is_writable($path) and !@chmod($path, 0777)) $fileErrors[] = $file ? $file : basename(PATH_INSTANCE) . "/";
 	}
 	if (count($fileErrors)) $fatal[] = array("filePermissionsError", $fileErrors);
 	
@@ -81,6 +82,15 @@ function checks()
 	if (!ini_get("allow_url_fopen")) $warnings[] = array("allowUrlFopenWarning");
 
 	return array("fatal" => $fatal, "warnings" => $warnings);
+}
+
+function prepareFolders()
+{
+	$errors = array();
+	foreach (array("uploads/" => false, "uploads/avatars/" => false, "cache/" => true, "sessions/" => true, "config/" => true) as $folder => $private) {
+		if (!prepareFolder(PATH_INSTANCE . "/$folder", $private)) $errors[] = $folder;
+	}
+	return $errors;
 }
 
 // Validate the settings for a new forum. Returns an array of field name => error.
@@ -179,6 +189,8 @@ function install($settings)
 	global $config;
 
 	$this->queries = array();
+
+	if ($folders = $this->prepareFolders()) return $this->failed("filePermissionsError", $folders);
 
 	// If another installation is running, wait for it, so that this one finds the forum it made.
 	if (!$lock = lockForum(true)) return $this->failed("filePermissionsError", "config/");
