@@ -25,20 +25,34 @@
 if (!defined("IN_ESO")) exit;
 ?>
 
-<?php // Use an AJAX request to check for updates so that initial page loading isn't slow. ?>
+<?php // Get the latest version in the browser, because a lot of servers aren't allowed to open URLs. ?>
+<?php if ($this->eso->user["memberId"] == $config["rootAdmin"] and !empty($config["updateCheckInterval"])): ?>
 <div id='updateMessage'></div>
 <script type='text/javascript'>
 // <![CDATA[
-Ajax.request({
-	"url": eso.baseURL + "ajax.php?controller=admin&section=dashboard",
-	"post": "action=checkForUpdates",
-	"success": function() {
-		if (this.result) getById("updateMessage").innerHTML = this.result;
-		show(getById("updateMessage"), {animation: "verticalSlide"});
-	}
-})
+function checkForUpdates(latestVersion) {
+	Ajax.request({
+		"url": eso.baseURL + "ajax.php?controller=admin&section=dashboard",
+		"post": "action=checkForUpdates&latestVersion=" + encodeURIComponent(latestVersion),
+		"success": function() {
+			if (!this.result) return;
+			getById("updateMessage").innerHTML = this.result;
+			getById("updateMessage").firstChild.insertAdjacentHTML("afterbegin", "<a href='javascript:hide(getById(\"updateMessage\"), {animation: \"verticalSlide\"})' class='close'>x</a>");
+			show(getById("updateMessage"), {animation: "verticalSlide"});
+		}
+	});
+}
+<?php if ($this->eso->lastUpdateCheck()): ?>
+checkForUpdates("");
+<?php else: ?>
+var updateCheck = new XMLHttpRequest();
+updateCheck.open("GET", "https://geteso.org/latestVersion.txt");
+updateCheck.onload = function() {if (updateCheck.status == 200) checkForUpdates(updateCheck.responseText);};
+updateCheck.send();
+<?php endif; ?>
 // ]]>
 </script>
+<?php endif; ?>
 
 <?php if (!INSTANCE_MODE and file_exists("install/") and $this->eso->user["memberId"] == $config["rootAdmin"]) echo $this->eso->htmlMessage("removeDirectoryWarning", "install/"); ?>
 

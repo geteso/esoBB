@@ -108,6 +108,25 @@ function validate($settings)
 	// Password confirmation must match.
 	if ($settings["adminPass"] != $settings["adminConfirm"]) $errors["adminConfirm"] = array("passwordsDoNotMatch");
 	
+	// Validate SMTP port if provided.
+	if (!empty($settings["smtpPort"]) && (!is_numeric($settings["smtpPort"]) || $settings["smtpPort"] < 1 || $settings["smtpPort"] > 65535)) {
+		$errors["smtpPort"] = array("smtpPortInvalid");
+	}
+	
+	// Validate hashing method.
+	$allowedMethods = array("bcrypt", "md5");
+	if (!empty($settings["hashingMethod"]) && !in_array($settings["hashingMethod"], $allowedMethods)) {
+		$errors["hashingMethod"] = array("hashingMethodInvalid");
+	}
+	
+	return $errors + $this->validateServer($settings, !count($errors));
+}
+
+// Validate the settings for a forum's address and database.
+function validateServer($settings, $checkTables = false)
+{
+	$errors = array();
+
 	// Validate table prefix format and length.
 	if (!preg_match("/^[a-zA-Z0-9_]+$/", $settings["tablePrefix"])) {
 		$errors["tablePrefix"] = array("tablePrefixInvalidChars");
@@ -130,21 +149,10 @@ function validate($settings)
 		$errors["baseURL"] = array("baseURLInvalid");
 	}
 	
-	// Validate SMTP port if provided.
-	if (!empty($settings["smtpPort"]) && (!is_numeric($settings["smtpPort"]) || $settings["smtpPort"] < 1 || $settings["smtpPort"] > 65535)) {
-		$errors["smtpPort"] = array("smtpPortInvalid");
-	}
-	
 	// Validate storage engine.
 	$allowedEngines = array("InnoDB", "MyISAM");
 	if (!empty($settings["storageEngine"]) && !in_array($settings["storageEngine"], $allowedEngines)) {
 		$errors["storageEngine"] = array("storageEngineInvalid");
-	}
-	
-	// Validate hashing method.
-	$allowedMethods = array("bcrypt", "md5");
-	if (!empty($settings["hashingMethod"]) && !in_array($settings["hashingMethod"], $allowedMethods)) {
-		$errors["hashingMethod"] = array("hashingMethodInvalid");
 	}
 	
 	// Try and connect to the database.
@@ -153,7 +161,7 @@ function validate($settings)
 	
 	// Check to see if there are any conflicting tables already in the database.
 	// If there are, they'll only be overwritten if confirmTablePrefix is set to the same prefix.
-	elseif ($settings["tablePrefix"] != @$settings["confirmTablePrefix"] and !count($errors)) {
+	elseif ($checkTables and $settings["tablePrefix"] != @$settings["confirmTablePrefix"] and !count($errors)) {
 		$theirTables = array();
 		$result = mysqli_query($db, "SHOW TABLES");
 		while ($result and $row = mysqli_fetch_row($result)) $theirTables[] = $row[0];
@@ -213,7 +221,7 @@ function install($settings)
 		"storageEngine" => desanitize($settings["storageEngine"]),
 		"hashingMethod" => desanitize($settings["hashingMethod"]),
 		"baseURL" => $settings["baseURL"],
-		"cookieName" => preg_replace(array("/\s+/", "/[^\w]/"), array("_", ""), desanitize($settings["forumTitle"])),
+		"cookieName" => generateCookieName(desanitize($settings["forumTitle"])),
 		"useFriendlyURLs" => !empty($settings["friendlyURLs"]),
 		"useModRewrite" => !empty($settings["friendlyURLs"]) && !empty($settings["modRewrite"])
 	);
@@ -250,55 +258,11 @@ function install($settings)
 	// Write the $config variable to config.php.
 	if (!writeConfigFile(PATH_CONFIG."/config.php", '$config', $config)) return $this->failed("filePermissionsError", "config/config.php");
 	
-	// Lock the installer.
-	writeConfigFile(PATH_CONFIG."/lock.php", '$installed', time());
-
-	// Write the plugins.php file, which contains plugins enabled by default.
-	$enabledPlugins = array("Emoticons", "Feeds");
-	if ((extension_loaded("gd") or extension_loaded("gd2")) and function_exists("imagettftext"))
-		$enabledPlugins[] = "Captcha";
-	if (!file_exists(PATH_CONFIG."/plugins.php")) writeConfigFile(PATH_CONFIG."/plugins.php", '$config["loadedPlugins"]', $enabledPlugins);
-	
-	// Write the skin.php file, which contains the enabled skin, and custom.php.
-	if (!file_exists(PATH_CONFIG."/skin.php")) writeConfigFile(PATH_CONFIG."/skin.php", '$config["skin"]', "Plastic");
-	if (!file_exists(PATH_CONFIG."/custom.php")) writeFile(PATH_CONFIG."/custom.php", '<?php
-if (!defined("IN_ESO")) exit;
-// Any language declarations, messages, or anything else custom to this forum goes in this file.
-// Examples:
-// $language["My settings"] = "Preferences";
-// $messages["incorrectLogin"]["message"] = "Oops! The login details you entered are incorrect. Did you make a typo?";
-?>');
-	// Write custom.css and index.html as empty files (if they're not already there.)
-	if (!file_exists(PATH_UPLOADS."/custom.css")) writeFile(PATH_UPLOADS."/custom.css", "");
-	if (!file_exists(PATH_CONFIG."/index.html")) writeFile(PATH_CONFIG."/index.html", "");
-	
 	// Write the versions.php file with the current version.
 	include_once PATH_ROOT."/config.default.php";
 	writeConfigFile(PATH_CONFIG."/versions.php", '$versions', array("eso" => ESO_VERSION, "schema" => ESO_VERSION));
-	
-	// Write a .htaccess file if they are using friendly URLs (and mod_rewrite).
-	if ($config["useModRewrite"] and !INSTANCE_MODE) {
-		$htaccess = PATH_ROOT."/.htaccess";
-		$rules = "# Generated by esoBB (https://geteso.org)
-<IfModule mod_rewrite.c>
-RewriteEngine On
-RewriteCond %{REQUEST_FILENAME} !-f
-RewriteRule ^(.*)$ index.php/$1 [QSA,L]
-</IfModule>";
-		if (!file_exists($htaccess)) writeFile($htaccess, $rules);
-		elseif (($existing = @file_get_contents($htaccess)) !== false and !preg_match("/^\s*(RewriteRule|FallbackResource)\b.*\bindex\.php/mi", $existing))
-			writeFile($htaccess, rtrim($existing) . "\n\n" . $rules . "\n");
-	}
-	
-	// Write a robots.txt file.
-	writeFile(PATH_INSTANCE."/robots.txt", "User-agent: *
-Disallow: /search/
-Disallow: /online/
-Disallow: /join/
-Disallow: /forgot-password/
-Disallow: /conversation/new/
-Disallow: /manifest.php
-Sitemap: {$config["baseURL"]}sitemap.php");
+
+	$this->writeFiles();
 	
 	// Return the administrator's details, so that they can be logged in.
 	$adminUser = array(
@@ -318,6 +282,58 @@ Sitemap: {$config["baseURL"]}sitemap.php");
 		"pageScroll" => "bar"
 	);
 	return array("ok" => true, "errors" => array(), "queries" => $this->queries, "adminUser" => $adminUser);
+}
+
+// Write the other files that a new forum needs, but keep any that are already there (apart from robots.txt).
+function writeFiles($robots = true)
+{
+	global $config;
+
+	// Lock the installer.
+	writeConfigFile(PATH_CONFIG."/lock.php", '$installed', time());
+
+	// Write the plugins.php file, which contains plugins enabled by default.
+	$enabledPlugins = array("Emoticons", "Feeds");
+	if ((extension_loaded("gd") or extension_loaded("gd2")) and function_exists("imagettftext"))
+		$enabledPlugins[] = "Captcha";
+	if (!file_exists(PATH_CONFIG."/plugins.php")) writeConfigFile(PATH_CONFIG."/plugins.php", '$config["loadedPlugins"]', $enabledPlugins);
+	
+	// Write the skin.php file, which contains the enabled skin, and custom.php.
+	if (!file_exists(PATH_CONFIG."/skin.php")) writeConfigFile(PATH_CONFIG."/skin.php", '$config["skin"]', "Plastic");
+	if (!file_exists(PATH_CONFIG."/custom.php")) writeFile(PATH_CONFIG."/custom.php", '<?php
+if (!defined("IN_ESO")) exit;
+// Any language declarations, messages, or anything else custom to this forum goes in this file.
+// Examples:
+// $language["My settings"] = "Preferences";
+// $messages["incorrectLogin"]["message"] = "Oops! The login details you entered are incorrect. Did you make a typo?";
+?>');
+	// Write custom.css and index.html as empty files (if they're not already there.)
+	if (!file_exists(PATH_UPLOADS."/custom.css") and !file_exists(PATH_CONFIG."/custom.css")) writeFile(PATH_UPLOADS."/custom.css", "");
+	if (!file_exists(PATH_CONFIG."/index.html")) writeFile(PATH_CONFIG."/index.html", "");
+	
+	// Write a .htaccess file if they are using friendly URLs (and mod_rewrite).
+	if ($config["useModRewrite"] and !INSTANCE_MODE) {
+		$htaccess = PATH_ROOT."/.htaccess";
+		$rules = "# Generated by esoBB (https://geteso.org)
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^(.*)$ index.php/$1 [QSA,L]
+</IfModule>";
+		if (!file_exists($htaccess)) writeFile($htaccess, $rules);
+		elseif (($existing = @file_get_contents($htaccess)) !== false and !preg_match("/^\s*(RewriteRule|FallbackResource)\b.*\bindex\.php/mi", $existing))
+			writeFile($htaccess, rtrim($existing) . "\n\n" . $rules . "\n");
+	}
+	
+	// Write a robots.txt file.
+	if ($robots) writeFile(PATH_INSTANCE."/robots.txt", "User-agent: *
+Disallow: /search/
+Disallow: /online/
+Disallow: /join/
+Disallow: /forgot-password/
+Disallow: /conversation/new/
+Disallow: /manifest.php
+Sitemap: {$config["baseURL"]}sitemap.php");
 }
 
 // The result of an installation that couldn't be finished.

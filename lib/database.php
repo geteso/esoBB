@@ -155,6 +155,23 @@ public function escape($string)
 	return mysqli_real_escape_string($this->link, $string);
 }
 
+// List the tables that belong to the forum with this prefix, as name (without the prefix) => type.  If another forum's prefix
+// starts the same way, its tables aren't included.
+public function forumTables($prefix)
+{
+	if ($this->result("SELECT @@lower_case_table_names") == 1) $prefix = strtolower($prefix);
+	$tables = array();
+	$result = $this->query("SHOW FULL TABLES");
+	while ($row = $this->fetchRow($result)) {
+		if (strncmp($row[0], $prefix, strlen($prefix)) === 0 and strpos($row[0], "$") === false) $tables[substr($row[0], strlen($prefix))] = $row[1];
+	}
+	foreach ($tables as $name => $type) {
+		if (!preg_match("/^(.+)conversations$/", $name, $matches) or !isset($tables["{$matches[1]}members"], $tables["{$matches[1]}posts"])) continue;
+		foreach ($tables as $k => $v) if (strpos($k, $matches[1]) === 0) unset($tables[$k]);
+	}
+	return $tables;
+}
+
 // Construct a select query.  $components is an array.  ex: array("select" => array("foo", "bar"), "from" => "members")
 public function constructSelectQuery($components)
 {

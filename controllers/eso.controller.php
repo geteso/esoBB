@@ -578,32 +578,30 @@ function getSkins()
 }
 
 // Check for updates to the software.
-function checkForUpdates()
+function lastUpdateCheck()
+{
+	global $config;
+	
+	$lastUpdateCheck = null;
+	if (file_exists(PATH_CONFIG."/lastUpdateCheck.php")) include PATH_CONFIG."/lastUpdateCheck.php";
+	if (!is_array($lastUpdateCheck) or time() - $lastUpdateCheck["time"] >= $config["updateCheckInterval"]) return false;
+	return $lastUpdateCheck["version"];
+}
+
+// Check for updates to the software. If it's time for a new check, the browser sends us the latest version from geteso.org.
+function checkForUpdates($latestVersion)
 {
 	global $config;
 	
 	if (empty($config["updateCheckInterval"])) return false;
 	
-	// Get the latest version from geteso.org.
-	$lastUpdateCheck = null;
-	if (file_exists(PATH_CONFIG."/lastUpdateCheck.php")) include PATH_CONFIG."/lastUpdateCheck.php";
-	if (is_array($lastUpdateCheck) and time() - $lastUpdateCheck["time"] < $config["updateCheckInterval"]) $latestVersion = $lastUpdateCheck["version"];
-	else {
-		$latestVersion = false;
-		$context = stream_context_create(array("http" => array("timeout" => 5)));
-		if (($handle = @fopen("https://geteso.org/latestVersion.txt", "r", false, $context)) !== false) {
-			$latestVersion = trim(fread($handle, 8192));
-			fclose($handle);
-			
-			if (!preg_match("/^[0-9A-Za-z.-]+$/", $latestVersion)) $latestVersion = false;
-		}
-		
-		writeConfigFile(PATH_CONFIG."/lastUpdateCheck.php", '$lastUpdateCheck', array("time" => time(), "version" => $latestVersion));
-	}
+	if (preg_match("/^\d+\.\d+[0-9a-z.-]*$/i", $latestVersion)) writeConfigFile(PATH_CONFIG."/lastUpdateCheck.php", '$lastUpdateCheck', array("time" => time(), "version" => $latestVersion));
+	else $latestVersion = $this->lastUpdateCheck();
 	if (!$latestVersion) return false;
 	
 	// Compare the installed version and the latest version. Return the latest version if it's newer.
 	$normalize = function($version) {
+		if (!preg_match("/[a-z]/i", $version)) return "$version.27";
 		return preg_replace_callback("/[a-z]/i", function($m) { return "." . (ord(strtolower($m[0])) - 96) . "."; }, $version);
 	};
 	return version_compare($normalize(ESO_VERSION), $normalize($latestVersion), "<") ? $latestVersion : false;

@@ -157,6 +157,13 @@ function generateRandomString($numOfChars, $possibleChars = "abcdefghijklmnopqrs
 	return $salt;
 }
 
+// Make a name for a forum's cookies from its title, or a random one if there aren't any characters in it that can be used.
+function generateCookieName($title)
+{
+	$name = preg_replace(array("/\s+/", "/[^\w]/"), array("_", ""), $title);
+	return trim($name, "_") === "" ? "eso_" . bin2hex(random_bytes(3)) : $name;
+}
+
 // Encodes JSON (JavaScript Object Notation) representations of values and returns a JSON string.
 function json($array)
 {

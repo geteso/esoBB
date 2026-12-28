@@ -104,9 +104,9 @@ function init()
 	// Compare the version of the code ($this->version) to the installed one (config/versions.php).
 	// If it's different, run the upgrade() function, and write the new version number to config/versions.php.
 	global $versions;
-	if (!isset($versions[$this->id]) or $versions[$this->id] != $this->version) {
-		$this->upgrade(@$versions[$this->id]);
-		$versions[$this->id] = $this->version;
+	if (!isset($versions["plugins"][$this->id]) or $versions["plugins"][$this->id] != $this->version) {
+		$this->upgrade(@$versions["plugins"][$this->id]);
+		$versions["plugins"][$this->id] = $this->version;
 		writeConfigFile(PATH_CONFIG."/versions.php", '$versions', $versions);	
 	}
 }

@@ -101,7 +101,8 @@ function dashboardAjax(&$adminController)
  	switch (@$_POST["action"]) {
  		case "checkForUpdates":
  			if ($this->eso->user["memberId"] == $config["rootAdmin"]
-				and ($latestVersion = $this->eso->checkForUpdates()))
+				and $this->eso->validateToken(@$_POST["token"])
+				and ($latestVersion = $this->eso->checkForUpdates(trim((string)@$_POST["latestVersion"]))))
  					return $this->eso->htmlMessage("updatesAvailable", $latestVersion);
  	}
 }
@@ -602,7 +603,7 @@ function pluginsInit(&$adminController)
 		$this->plugins[$id]["dir"] = $dir;
 		$this->plugins[$id]["deletable"] = !$plugin["loaded"] && !empty($config["uploadPackages"]) && !is_link("plugins/$dir") && !isset($required[$dir]);
 		$this->plugins[$id]["deleteSettings"] = file_exists(PATH_CONFIG . "/" . sanitizeFileName($id) . ".php");
-		$this->plugins[$id]["deleteData"] = isset($versions[$id]) && $uninstall->getDeclaringClass()->getName() != "Plugin";
+		$this->plugins[$id]["deleteData"] = isset($versions["plugins"][$id]) && $uninstall->getDeclaringClass()->getName() != "Plugin";
 	}
 
 	if (defined("AJAX_REQUEST")) return;
@@ -652,7 +653,7 @@ function deletePlugin($id, $deleteData = false)
 			$this->eso->message("pluginCannotBeDeleted", false, array($plugin["name"], $messages[$msg]["message"]));
 			return false;
 		}
-		unset($versions[$id]);
+		unset($versions["plugins"][$id]);
 		writeConfigFile(PATH_CONFIG."/versions.php", '$versions', $versions);
 	}
 	if ($deleteSettings) @unlink(PATH_CONFIG . "/" . sanitizeFileName($id) . ".php");

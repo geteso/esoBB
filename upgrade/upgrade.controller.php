@@ -61,11 +61,14 @@ function init()
 // Run the upgrade, and then reload the page to show how it went.
 function start()
 {
+	global $config;
+
 	// Keep going even if the browser gives up on waiting.
 	ignore_user_abort(true);
 	session_write_close();
 	$result = $this->upgrader->run();
 
+	session_name("{$config["cookieName"]}_Session");
 	startSession();
 	if (!$result["running"]) $_SESSION["upgradeResult"] = $result;
 	if ($result["ok"]) unset($_SESSION["upgradeSignedIn"]);
