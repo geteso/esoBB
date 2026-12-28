@@ -165,13 +165,58 @@ small.tags:empty {margin:0}
 /* Pagination */
 .pg {font-size:95%; line-height:20px; margin:0 0 10px; display:flex; flex-direction:row; overflow:hidden; padding:0; text-align:center; -webkit-user-select:none; -ms-user-select:none; user-select:none}
 .pg li {list-style-type:none; box-sizing:border-box}
-.pg li.middle {cursor:pointer; margin:0 -1px; width:100%; flex:1; min-width:0; z-index:1}
+.pg li.middle {cursor:pointer; margin:0 -1px; width:100%; flex:1; min-width:0; z-index:1; position:relative}
 .pg li a {padding:0 10px}
 .pg li a.disabled, .pg li a.disabled:hover, .pg li a.disabled:active {cursor:default; cursor:not-allowed}
 .pg .viewing {cursor:E-resize; cursor:col-resize; margin-top:-1px; position:relative; white-space:nowrap}
 .pg .viewing div {overflow:hidden; padding:0 2px; line-height:20px}
-.pg .unread {display:block; height:20px; margin-top:-21px; overflow:hidden; white-space:nowrap}
+.pg .unread {display:block; height:20px; margin-top:-21px; overflow:hidden; white-space:nowrap; box-sizing:border-box; padding:0; border:0; clip-path:inset(0 1px 0 0)}
 .pg li.left a, .pg li.right a {cursor:pointer; display:block; float:left; overflow:hidden; text-align:center; white-space:nowrap}
+.pg a.previous::before, .pg a.first::before, .pg a.next::after, .pg a.last::after {content:''; display:inline-block; height:10px; vertical-align:-1px; background:no-repeat center; background-size:contain}
+.pg a.previous::before {width:6px; margin-right:5px}
+.pg a.next::after {width:6px; margin-left:5px}
+.pg a.first::before {width:10px; margin-right:4px}
+.pg a.last::after {width:10px; margin-left:4px}
+.pg a.disabled::before, .pg a.disabled::after {opacity:.4}
+.pg .back {position:absolute; top:0; height:20px; box-sizing:border-box; padding:0; overflow:hidden; white-space:nowrap; cursor:pointer}
+.pg .back::before, .pg.pages .backPage::before {content:''; display:inline-block; width:10px; height:10px; margin-right:4px; vertical-align:-1px; background-color:currentColor;
+	-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath fill='none' stroke='%23000' stroke-linecap='square' stroke-width='1.26' d='M3.6 1.6 1.2 4l2.4 2.4M1.6 4h4.6a2.6 2.6 0 0 1 0 5.2H4.4'/%3E%3C/svg%3E") no-repeat center / contain;
+	mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath fill='none' stroke='%23000' stroke-linecap='square' stroke-width='1.26' d='M3.6 1.6 1.2 4l2.4 2.4M1.6 4h4.6a2.6 2.6 0 0 1 0 5.2H4.4'/%3E%3C/svg%3E") no-repeat center / contain}
+.pg.pages li.middle {display:flex; cursor:default; padding:0 1px}
+.pg.pages .page, .pg.pages .more {flex:1 1 0; display:block; min-width:0; padding:0; overflow:hidden; white-space:nowrap; box-sizing:border-box}
+.pg.pages .more {flex:.6 1 0; color:#888}
+.pg.pages a.page {cursor:pointer}
+.pg.pages .current {cursor:default; font-weight:bold; position:relative; z-index:1; margin:-1px 0}
+.pg.pages .current:first-child {margin-left:-1px}
+.pg.pages .current:last-child {margin-right:-1px}
+.pg.pages .backPage::before {margin-right:3px}
+#cRail {display:none}
+#cContent.withRail {display:flex; align-items:flex-start; overflow-anchor:none}
+#cContent.withRail.railRight {flex-direction:row-reverse}
+#cContent.withRail #cMain {flex:1 1 auto; min-width:0}
+#cContent.withRail #cRail {display:block; flex:none; width:22px; position:sticky; top:10px; z-index:2}
+#cContent.railLeft #cRail {margin-right:12px}
+#cContent.railRight #cRail {margin-left:12px}
+#cContent.withRail.moreBelow #cReplyArea {display:none}
+.pg.rail {flex-direction:column; margin:0}
+.pg.rail .viewing, .pg.rail .unread, .pg.rail .back {-webkit-writing-mode:vertical-rl; writing-mode:vertical-rl}
+.pg.rail li.top a, .pg.rail li.bottom a {display:flex; align-items:center; justify-content:center; float:none; height:20px; padding:0; box-sizing:content-box; overflow:hidden; font-size:0; cursor:pointer}
+.pg.rail a.previous::before, .pg.rail a.first::before, .pg.rail a.next::after, .pg.rail a.last::after {width:10px; margin:0}
+.pg.rail a.previous::before, .pg.rail a.next::after {height:6px}
+.pg.rail li.middle {flex:none; width:auto; margin:-1px 0; height:calc(100vh - 170px); max-height:440px; min-height:200px}
+.pg.rail .viewing {position:absolute; top:0; left:-1px; right:-1px; height:90px; margin:0; cursor:N-resize; cursor:row-resize; z-index:1}
+.pg.rail .viewing.gliding {transition:top .3s ease-out}
+.pg.rail .viewing div {height:100%; box-sizing:border-box; padding:0; line-height:20px; text-align:center}
+.pg.rail .viewing.dragging div {opacity:.85}
+.pg.rail .unread {position:absolute; left:0; right:0; bottom:1px; margin:0; height:auto; text-align:center; clip-path:none}
+.pg.rail .back {left:0; right:0; display:flex; align-items:center; justify-content:center}
+.pg.rail .back::before {margin:0 0 4px; transform:translateX(.5px) rotate(90deg)}
+.pg.rail a.last {position:relative}
+.pg.rail a.last.replyWaiting::before {content:''; position:absolute; top:2px; right:2px; width:5px; height:5px; border-radius:50%; background:#0b2}
+.railTip {visibility:hidden; position:absolute; transform:translateY(-50%); white-space:nowrap; padding:0 6px; line-height:20px; font-size:95%; pointer-events:none}
+#cRail:hover .railTip, #cRail.dragging .railTip, #cRail.scrolling .railTip {visibility:visible}
+#cContent.railLeft .railTip, #cContent.railRight #cRail.tipOutside .railTip {left:100%; right:auto; margin:0 0 0 6px}
+#cContent.railRight .railTip, #cContent.railLeft #cRail.tipOutside .railTip {right:100%; left:auto; margin:0 6px 0 0}
 
 /* Conversation post */
 hr {display:none}
@@ -464,7 +509,8 @@ td.author, td.lastPost {max-width:95px; overflow:hidden; text-overflow:ellipsis;
 }
 
 @media print {
-#hdr, #bar, .pg .left, .pg .right, #reply, .avatar, .p .controls, .p .showHide {display:none}
+#hdr, #bar, .pg .left, .pg .right, .pg .back, #reply, .avatar, .p .controls, .p .showHide, #cContent.withRail #cRail {display:none}
+#cContent.withRail {display:block}
 .pg {padding:0}
 hr {display:block}
 .p.l, p.r {border:0}
@@ -516,10 +562,16 @@ ul.fl, ul.fr {white-space:nowrap}
 #admin .menu li a {display:block; margin:0}
 /*#admin .menu li.active a {margin-right:0; border-left:unset!important; border-bottom:unset!important}*/
 #admin .inner {min-height:unset; padding-top:10px; border-left:0}
+.pg li.left a, .pg li.right a {display:flex; align-items:center; justify-content:center; width:28px; height:20px; padding:0; font-size:0}
+.pg li.left a::before, .pg li.right a::after {margin:0}
+.pg.pages .backPage {flex:0 0 auto; padding:0 4px}
+#cContent.railLeft #cRail {margin-right:8px}
+#cContent.railRight #cRail {margin-left:8px}
 }
 
 @media only screen and (max-width:570px) {
 #body {padding:15px 10px; padding-top:10px; padding-bottom:0; overflow:hidden}
+#body.withRail {overflow:visible; overflow:clip; display:flow-root}
 #loading, #copied {right:10px}
 #hdr, #bar {padding-left:10px; padding-right:10px}
 #tags .s4, #tags .s5, #tags .s6 {display:none}

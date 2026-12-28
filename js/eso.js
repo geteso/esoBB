@@ -924,11 +924,13 @@ disconnect: function(request) {
 	this.doNextRequest();
 },
 
-// Give up on a failed request without disconnecting, for a request marked "quiet"
+// Give up on a failed request without disconnecting, for a request marked "quiet" (and call its "dropped" function, if
+// it has one).
 drop: function(request) {
 	for (var i = this.queue.length - 1; i >= 0; i--) {
 		if (this.queue[i] === request) this.queue.splice(i, 1);
 	}
+	if (request.dropped) request.dropped();
 	this.doNextRequest();
 },
 
@@ -1118,6 +1120,9 @@ Poller.prototype.watch = function(request, seconds) {
 // Conversation JavaScript
 var Conversation = {
 
+nav: null, // The navigation layout in use.
+back: null, // Where the user was before they jumped, or null. See setBack.
+
 // Pagination bar variables
 dragging: false, // Are we dragging a pagination bar? Which one?
 mouseStart: null, // The start position of the mouse (onmousedown) to calculate the relative position of the handle.
@@ -1142,14 +1147,14 @@ editingReply: false, // Are we typing a reply?
 editingPosts: 0, // Number of posts being edited.
 multiQuote: false, // If this flag is true, we won't scroll to the reply area when the user clicks 'quote' on a post.
 
-// Initialize: set up the conversation, a timeout to check for new posts, watch window.location.hash, etc.
+// Initialize: set up the conversation, a timeout to check for new posts, follow the browser's Back/Forward buttons, etc.
 init: function() {
 	
 	// Get conversation information from the eso variable.
 	if (eso.conversation) {
 		this.id = eso.conversation.id;
 		this.postCount = eso.conversation.postCount;
-		this.startFrom = eso.conversation.startFrom;
+		this.startFrom = parseInt(eso.conversation.startFrom) || 0;
 		this.lastActionTime = eso.conversation.lastActionTime;
 		this.lastRead = eso.conversation.lastRead;
 	}
@@ -1170,13 +1175,6 @@ init: function() {
 			update: Conversation.showNewPosts
 		});
 		this.poller.start();
-		
-		// Keep watch for any changes to the hash in the url - reload the posts if it does change.
-		setInterval(function() {
-			var newHash = window.location.hash.replace("#", "");
-			if (isNaN(newHash) || Conversation.startFrom == newHash) return;
-			Conversation.moveTo(parseInt(newHash) || 0);
-		}, 500);
 
 		// Initialize the title/tag inputs.
 		if (getById("cTitle").tagName.toLowerCase() == "input") {
@@ -1209,8 +1207,12 @@ init: function() {
 		});
 	}
 	
-	// Initialize the pagination bars.
-	Conversation.initPagination();
+	// Initialize the navigation: the pagination bars, page numbers in them, or the side rail (the member's "Display the
+	// scrollbar" setting, which the view has already drawn).
+	var pagination = getById("pagination");
+	if (getById("cRail")) Conversation.nav = Conversation.navs.rail;
+	else Conversation.nav = pagination && /(^|\s)pages(\s|$)/.test(pagination.className) ? Conversation.navs.pages : Conversation.navs.bar;
+	Conversation.nav.init();
 	
 	// If there's a reply box, initilize it.
 	if (getById("reply")) Conversation.initReply();
@@ -1227,6 +1229,905 @@ init: function() {
 		if (!e) e = window.event;
 		if (e.keyCode == 16) Conversation.multiQuote = false;
 	};
+
+	if (this.id) Conversation.initHistory();
+},
+
+// Follow the browser's Back/Forward buttons, which go back and forth between jumps (see setStartFrom).
+initHistory: function() {
+	if (window.history && history.pushState) window.onpopstate = Conversation.historyChanged;
+	else window.onhashchange = Conversation.historyChanged;
+
+	// Bring back the Back area from a jump made earlier in this browser tab.
+	try {var back = parseInt(sessionStorage.getItem(Conversation.backKey()), 10);} catch (e) {}
+	if (back >= 0) Conversation.back = back;
+
+	// If the address has a post number in its hash (e.g. "#40", copied after moving around), go there. Otherwise, mark
+	// this history entry with where we are, so coming back to it returns here.
+	var startFrom = Conversation.hashStartFrom(), at = Conversation.at();
+	if (startFrom !== null && startFrom != at) Conversation.moveTo(startFrom);
+	else {
+		if (window.history && history.replaceState) history.replaceState({startFrom: at}, "");
+		if (!Conversation.nav.stream) Conversation.updateBack(Conversation.startFrom);
+		Conversation.nav.showBack();
+	}
+},
+
+// Where we are: the post we're viewing from (with the side rail, the post at the top of the screen).
+at: function() {
+	return Conversation.nav.at ? Conversation.nav.at() : Conversation.startFrom;
+},
+
+// Update the Back area for a move to startFrom. A jump leaves one where the user was (only the first place, until they
+// go back); getting back there (to posts that overlap the ones they left), however the user does it, takes it away.
+updateBack: function(startFrom, move) {
+	if (move == "jump" && Conversation.back === null && startFrom != Conversation.startFrom) Conversation.setBack(Conversation.startFrom);
+	if (Conversation.back !== null && Math.abs(Conversation.back - startFrom) < eso.postsPerPage) Conversation.setBack(null);
+},
+
+// Set the Back area to where the user was before a jump (or take it away, with null), and keep it for this browser tab.
+setBack: function(back) {
+	Conversation.back = back;
+	try {
+		if (back === null) sessionStorage.removeItem(Conversation.backKey());
+		else sessionStorage.setItem(Conversation.backKey(), back);
+	} catch (e) {}
+},
+
+// The sessionStorage key for this conversation's Back area.
+backKey: function() {
+	return "esoBack:" + eso.baseURL + ":" + Conversation.id;
+},
+
+// Go back to where the user was before they jumped (the Back area).
+goBack: function() {
+	if (Conversation.back !== null) Conversation.moveTo(Conversation.back, "top", "landmark");
+	return false;
+},
+
+// Get the post number in the address's hash, or null if there isn't one (an empty hash, or one like "#p123" that points
+// at a post on the page).
+hashStartFrom: function() {
+	var hash = window.location.hash.replace("#", "");
+	return /^\d+$/.test(hash) ? parseInt(hash, 10) : null;
+},
+
+// The browser's Back/Forward buttons (or an edited hash) took us to another history entry: move to where it was.
+historyChanged: function(e) {
+	var state = e && e.state;
+	var startFrom = state && typeof state.startFrom == "number" ? state.startFrom : Conversation.hashStartFrom();
+	if (startFrom !== null && startFrom != Conversation.at()) Conversation.moveTo(startFrom);
+},
+
+// Set the post we're viewing from, and put it in the address (as the hash) and the browser's history. A jump gets a
+// new history entry, so the Back button returns from it; anything else (Previous/Next, new posts, etc.) just updates
+// the current entry.
+setStartFrom: function(startFrom, move) {
+	var push = startFrom != Conversation.startFrom && (move == "jump" || move == "landmark");
+	Conversation.startFrom = startFrom;
+	Conversation.setAddress(startFrom, push);
+},
+
+// Put a post number in the address (as the hash): in a new history entry if push, otherwise in the current one.
+setAddress: function(n, push) {
+	if (window.history && history.pushState) {
+		if (!push && history.state && history.state.startFrom === n && window.location.hash == "#" + n) return;
+		try {history[push ? "pushState" : "replaceState"]({startFrom: n}, "", "#" + n);} catch (e) {}
+	}
+	else if (push) window.location.hash = n;
+	else if (window.location.hash != "#" + n) window.location.replace("#" + n);
+},
+
+// Remember where the bottom of the posts is on the screen, so scrollTo("pagination") can keep it there while the posts
+// above it change.
+holdPlace: function() {
+	Conversation.scrollStart = getOffsetTop(Conversation.nav.bottom()) - getScrollTop();
+},
+
+// The start of the page that the post at index i is on.
+pageStart: function(i) {
+	return Math.floor(Math.max(0, Math.min(i, Conversation.postCount - 1)) / eso.postsPerPage) * eso.postsPerPage;
+},
+
+// Where to view from to see the last post: the last page, when the conversation is shown as pages; otherwise the last
+// postsPerPage posts.
+lastStart: function() {
+	if (Conversation.nav.paged) return Conversation.pageStart(Conversation.postCount - 1);
+	return Math.max(0, Conversation.postCount - eso.postsPerPage);
+},
+
+// Navigation layouts. Each one shows where we are in the conversation and lets the user move around it. The rest of the
+// conversation code only uses them through these methods:
+//   init()             Set up the controls.
+//   show(startFrom)    Show that we're now viewing posts from startFrom (called by moveTo, before the posts load), and
+//                      the Back area.
+//   showBack()         Show the Back area (Conversation.back) or take it away.
+//   top(), bottom()    The elements just above and below the posts, which scrollTo lines things up with.
+//   paged              Whether views always start at the top of a page (see pageStart). moveTo puts them there, and
+//                      new posts by others fill the page the user is on instead of moving them along.
+// A move made with the controls passes moveTo how it was made: "jump" (to anywhere, e.g. by clicking the bar or a page
+// number), or "landmark" (to a known place: the first post, the last post, the first unread post, or back where the
+// user jumped from). Both get a history entry, and a jump leaves a Back area.
+// A layout with stream set (the side rail) shows the posts as one stream that grows as the user scrolls, instead of a
+// page at a time: Conversation.startFrom is the stream's first post, and its end is just after the last. It takes over
+// moving (moveTo), reloading (reload), and new posts (newPosts), and says where the user is (at).
+navs: {
+
+	// The top and bottom bars, with a handle that slides along them.
+	bar: {
+
+		paged: false,
+
+		init: function() {
+			Conversation.initPagination();
+		},
+
+		// Update the numbers in '1-20 of 38 posts', disable/enable the previous/next buttons, and slide the handle and
+		// unread area into place.
+		show: function(startFrom) {
+			for (var i in Conversation.paginations) {
+				Conversation.paginations[i].from.innerHTML = Math.max(parseInt(startFrom) + 1, 1);
+				Conversation.paginations[i].to.innerHTML = Math.min(Math.max(startFrom, 0) + eso.postsPerPage, Conversation.postCount);
+				Conversation.paginations[i].count.innerHTML = Conversation.postCount;
+				Conversation.paginations[i].viewingPosts.title = Conversation.paginations[i].viewingPosts.firstChild.innerHTML.replace(/<.+?>/g, "");
+				if (startFrom <= 0) disable(Conversation.paginations[i].previous);
+				else enable(Conversation.paginations[i].previous);
+				if (startFrom + eso.postsPerPage >= Conversation.postCount) disable(Conversation.paginations[i].next);
+				else enable(Conversation.paginations[i].next);
+			}
+
+			var handle = Conversation.navs.bar.handleAt(startFrom);
+			Conversation.handleWidth = handle.width;
+			Conversation.handlePos = handle.pos;
+
+			Conversation.unreadWidth = Conversation.postCount ? Math.max(100 - Conversation.lastRead * (100 / Conversation.postCount), 0) : 0;
+
+			// Animate the handle - let it slide!
+			Conversation.animatePagination();
+
+			Conversation.navs.bar.showBack();
+		},
+
+		// Work out where the handle goes (pos, its marginLeft) and how wide it is, in %, when viewing from startFrom.
+		handleAt: function(startFrom) {
+			var minPercent = 125 / Conversation.paginations[0].middle.offsetWidth;
+			var curHandleWidth = Math.max(eso.postsPerPage / Conversation.postCount, minPercent) * 100;
+			if (Conversation.postCount <= eso.postsPerPage) var percentPerPost = 100 / Conversation.postCount;
+			else var percentPerPost = (100 - curHandleWidth) / (Conversation.postCount - eso.postsPerPage);
+
+			// Work out how wide the handle can be.
+			var width = Math.max(percentPerPost * Math.min(Conversation.postCount - startFrom, eso.postsPerPage), minPercent * 100);
+			return {pos: Math.min(100 - width, startFrom * percentPerPost), width: width};
+		},
+
+		// Put the Back area in each bar where the handle would be when viewing from there, behind the handle (or take it
+		// away). Its text takes the user back.
+		showBack: function() {
+			var at = Conversation.back === null ? null : Conversation.navs.bar.handleAt(Conversation.back);
+			for (var i in Conversation.paginations) {
+				var middle = Conversation.paginations[i].middle, back = getElementsByClassName(middle, "back")[0];
+				if (!at) {
+					if (back) {
+						middle.removeChild(back);
+						// It won't get its mouseout now.
+						Conversation.disableJumpTo = false;
+					}
+					continue;
+				}
+				if (!back) {
+					back = document.createElement("a");
+					back.className = "back";
+					back.innerHTML = eso.language["back"];
+					back.onclick = function(e) {(e || window.event).cancelBubble = true; return Conversation.goBack();};
+					// Like the unread area, keep the bar's click (a jump) from happening as well.
+					back.onmouseover = function() {Conversation.disableJumpTo = true;};
+					back.onmouseout = function() {Conversation.disableJumpTo = false;};
+					// First in the track, so the handle is drawn over it.
+					middle.insertBefore(back, middle.firstChild);
+				}
+				back.href = "#" + Conversation.back;
+				back.title = eso.language["backTitle"].replace("%s", Conversation.back + 1);
+				// Kept off the buttons' borders at the ends (the track runs 1px under them).
+				back.style.left = "max(1px, " + at.pos + "%)";
+				back.style.right = "max(1px, " + (100 - at.pos - at.width) + "%)";
+			}
+		},
+
+		top: function() {return Conversation.paginations[0].bar;},
+		bottom: function() {return Conversation.paginations[1].bar;}
+	},
+
+	// The same bars, with page numbers in place of the handle: up to 7 pages around the current one.
+	pages: {
+
+		paged: true,
+
+		init: function() {
+			var bars = [getById("pagination"), getById("paginationBottom")];
+			Conversation.paginations = [];
+			for (var i = 0; i < bars.length; i++) {
+				var pg = {
+					"bar": bars[i],
+					"middle": getElementsByClassName(bars[i], "middle")[0],
+					"previous": getElementsByClassName(bars[i], "previous")[0],
+					"first": getElementsByClassName(bars[i], "first")[0],
+					"last": getElementsByClassName(bars[i], "last")[0],
+					"next": getElementsByClassName(bars[i], "next")[0]
+				};
+				pg.middle.onclick = Conversation.navs.pages.click;
+				pg.previous.onclick = Conversation.prevPage;
+				pg.next.onclick = Conversation.nextPage;
+				pg.first.onclick = Conversation.firstPage;
+				pg.last.onclick = Conversation.lastPage;
+				Conversation.paginations.push(pg);
+			}
+		},
+
+		// A click on a page number: go to that page (a jump), or back to the page the user jumped from.
+		click: function(e) {
+			if (!e) e = window.event;
+			var a = e.target || e.srcElement;
+			if (!a || !a.tagName || a.tagName.toLowerCase() != "a") return;
+			// Let the browser open it in a new tab or window.
+			if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+			if (/(^|\s)backPage(\s|$)/.test(a.className)) return Conversation.goBack();
+			Conversation.moveTo((parseInt(a.innerHTML, 10) - 1) * eso.postsPerPage, "top", "jump");
+			return false;
+		},
+
+		// Draw the page numbers for viewing from startFrom (the same window the view draws), and disable/enable the
+		// previous/next buttons. Pages with unread posts are marked like the unread area. The page the user jumped from
+		// (the Back area) is marked too, and shown even when it's outside the window, with "…" for the pages between.
+		show: function(startFrom) {
+			var perPage = eso.postsPerPage, pages = Math.max(1, Math.ceil(Conversation.postCount / perPage));
+			var current = Math.floor(startFrom / perPage) + 1;
+			var firstUnread = Conversation.lastRead < Conversation.postCount ? Math.floor(Conversation.lastRead / perPage) + 1 : pages + 1;
+			var backPage = Conversation.back === null ? 0 : Math.floor(Conversation.back / perPage) + 1;
+			if (backPage == current) backPage = 0;
+			var from = Math.max(1, Math.min(current - 3, pages - 6)), to = Math.min(pages, from + 6);
+			var show = [];
+			if (backPage && backPage < from) show.push(backPage);
+			for (var p = from; p <= to; p++) show.push(p);
+			if (backPage > to) show.push(backPage);
+
+			var html = "", prev = 0;
+			for (var i = 0; i < show.length; i++) {
+				var p = show[i];
+				if (p > prev + 1) html += "<span class='more'>&hellip;</span>";
+				prev = p;
+				var className = "page" + (p >= firstUnread ? " unreadPage" : "") + (p == backPage ? " backPage" : "");
+				var title = (p == backPage
+					? eso.language["backTitle"].replace("%s", Conversation.back + 1)
+					: eso.language["viewingPosts"].replace(/<.+?>/g, "").replace("%s", (p - 1) * perPage + 1).replace("%s", Math.min(p * perPage, Conversation.postCount)).replace("%s", Conversation.postCount)
+				).replace(/'/g, "&#39;");
+				if (p == current) html += "<span class='" + className + " current' title='" + title + "'>" + p + "</span>";
+				else html += "<a href='" + Conversation.navs.pages.link(p) + "' class='" + className + "' title='" + title + "'>" + p + "</a>";
+			}
+			if (prev < pages) html += "<span class='more'>&hellip;</span>";
+
+			for (var i in Conversation.paginations) {
+				Conversation.paginations[i].middle.innerHTML = html;
+				if (startFrom <= 0) disable(Conversation.paginations[i].previous);
+				else enable(Conversation.paginations[i].previous);
+				if (startFrom + perPage >= Conversation.postCount) disable(Conversation.paginations[i].next);
+				else enable(Conversation.paginations[i].next);
+			}
+		},
+
+		// The address of page p (for opening it in a new tab), like the view's.
+		link: function(p) {
+			if (p <= 1) return Conversation.paginations[0].first.getAttribute("href");
+			return eso.conversation.startLink.replace("%d", (p - 1) * eso.postsPerPage);
+		},
+
+		showBack: function() {
+			Conversation.navs.pages.show(Conversation.startFrom);
+		},
+
+		top: function() {return Conversation.paginations[0].bar;},
+		bottom: function() {return Conversation.paginations[1].bar;}
+	},
+
+	// A rail beside the posts (on the left or right) that stays in view, with the posts as one stream that loads more
+	// above and below as the user scrolls. Its handle follows the post at the top of the screen.
+	rail: {
+
+		paged: false,
+		stream: true,
+		end: 0, // Just after the last post in the stream.
+		side: false, // The side of the avatar of the stream's first post (see sidesFor).
+		current: 0, // The post at the top of the screen.
+		onScreenTo: 0, // The last post on the screen.
+		pending: null, // The post being jumped to, while its posts load.
+		loading: false,
+		generation: 0, // Goes up when the stream starts again somewhere else, so posts loading for the old one are ignored.
+		shifts: 0, // Goes up when posts are deleted forever, so posts loading from before then (numbered as they were) aren't kept.
+		retryAt: 0, // When loading fails, don't try again until then.
+		dragging: false,
+		dragTo: null,
+		flight: null, // The scroll animation to a post.
+		ready: false, // Has the page settled? (Moves made as it loads aren't animated.)
+
+		init: function() {
+			var rail = Conversation.navs.rail, el = getById("cRail");
+			rail.el = el;
+			rail.track = getElementsByClassName(el, "middle")[0];
+			rail.handle = getElementsByClassName(el, "viewing")[0];
+			rail.unread = getElementsByClassName(el, "unread")[0];
+			rail.from = getElementsByClassName(el, "pgFrom")[0];
+			rail.count = getElementsByClassName(el, "pgCount")[0];
+			rail.buttons = {};
+			var names = ["previous", "first", "last", "next"];
+			for (var i = 0; i < names.length; i++) rail.buttons[names[i]] = getElementsByClassName(el, names[i])[0];
+
+			// The date of the post at the top of the screen goes in a tip beside the handle (there's no room for it in the
+			// rail). It shows while the user scrolls, drags, or points at the rail.
+			rail.tip = document.createElement("div");
+			rail.tip.className = "railTip";
+			el.appendChild(rail.tip);
+
+			// The stream starts as the posts the server drew.
+			rail.end = Math.min(Conversation.postCount, Conversation.startFrom + eso.postsPerPage);
+			rail.side = Conversation.startSide(Conversation.startFrom);
+			rail.current = rail.onScreenTo = rail.initial = Conversation.startFrom;
+
+			rail.buttons.previous.onclick = function() {return rail.step(-1);};
+			rail.buttons.next.onclick = function() {return rail.step(1);};
+			rail.buttons.first.onclick = function() {rail.moveTo(0, "top", "landmark"); return false;};
+			rail.buttons.last.onclick = function() {rail.moveTo(Conversation.postCount - 1, "end", "landmark"); return false;};
+			rail.unread.onclick = function() {rail.moveTo(Conversation.lastRead, "top", "landmark"); return false;};
+
+			// Clicking the track jumps there (the middle of the handle goes where the user clicked).
+			rail.track.onmousedown = function(e) {
+				if (!e) e = window.event;
+				if ((e.target || e.srcElement) != rail.track) return;
+				rail.moveTo(rail.indexAt(e.clientY - rail.track.getBoundingClientRect().top - rail.handle.offsetHeight / 2), "top", "jump");
+				return false;
+			};
+			rail.handle.onmousedown = function(e) {rail.startDrag((e || window.event).clientY); return false;};
+			rail.handle.onselectstart = function() {return false;};
+			rail.handle.addEventListener("touchstart", function(e) {if (e.touches.length == 1) rail.startDrag(e.touches[0].clientY);}, false);
+			document.addEventListener("mousemove", function(e) {if (rail.dragging) rail.drag(e.clientY);}, false);
+			document.addEventListener("touchmove", function(e) {
+				if (!rail.dragging || e.touches.length != 1) return;
+				rail.drag(e.touches[0].clientY);
+				e.preventDefault(); // Don't scroll the page while dragging.
+			}, {passive: false});
+			document.addEventListener("mouseup", rail.endDrag, false);
+			document.addEventListener("touchend", rail.endDrag, false);
+
+			// Follow the scrolling (once a frame): what's on the screen, and loading more posts around it.
+			var ticking = false, settle;
+			var frame = window.requestAnimationFrame || function(f) {return setTimeout(f, 16);};
+			window.addEventListener("scroll", function() {
+				rail.setClass(el, "scrolling", true);
+				clearTimeout(settle);
+				settle = setTimeout(function() {rail.setClass(el, "scrolling", false);}, 900);
+				if (ticking) return;
+				ticking = true;
+				frame(function() {
+					ticking = false;
+					rail.update();
+					rail.maybeLoad();
+				});
+			}, false);
+			window.addEventListener("resize", function() {rail.update();}, false);
+
+			// Scroll positions are the rail's to keep: the browser's own would be for another stream of posts.
+			if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+
+			// Start with the first post at the top of the screen - unless the address points at a post ("#p123": a link
+			// to a post, the unread or last post), which the browser scrolls to itself.
+			var hash = window.location.hash.replace("#", "");
+			if (Conversation.startFrom > 0 && !(/^p\d+$/.test(hash) && getById(hash))) window.scrollTo(0, getOffsetTop(getById("cPosts")) - 10);
+
+			// The server drew the posts, but they're needed in the post cache to draw them again when more load next to
+			// them. Get them quietly, then load more to fill the screen.
+			rail.loading = true;
+			rail.fetch(Conversation.startFrom, rail.end, function() {
+				rail.loading = false;
+				rail.maybeLoad();
+			}, function() {rail.loading = false;});
+			setTimeout(function() {rail.ready = true;}, 0);
+			rail.update();
+		},
+
+		// Get the posts from `from` to before `to` that aren't in the post cache (quietly, in the background), then call
+		// success, unless the stream has started again somewhere else in the meantime. If it fails, call failure.
+		fetch: function(from, to, success, failure) {
+			var rail = Conversation.navs.rail, generation = rail.generation, shifts = rail.shifts, min = null, max = null;
+			for (var i = from; i < to; i++) {
+				if (typeof Conversation.posts[i] == "undefined") {
+					if (min === null) min = i;
+					max = i;
+				}
+			}
+			if (min === null) {
+				success();
+				return;
+			}
+			Ajax.request({
+				"url": eso.baseURL + "ajax.php?controller=conversation",
+				"post": "action=getPosts&id=" + Conversation.id + "&start=" + min + "&end=" + max,
+				"background": true,
+				"quiet": true,
+				"success": function() {
+					if (this.result && shifts == rail.shifts) for (var i in this.result) Conversation.posts[i] = this.result[i];
+					if (generation == rail.generation) success();
+				},
+				"dropped": function() {
+					if (generation == rail.generation && failure) failure();
+				}
+			});
+		},
+
+		// Stop anything that's loading for the stream as it is now (because it's starting again, or changing).
+		cancel: function() {
+			var rail = Conversation.navs.rail;
+			rail.generation++;
+			rail.loading = false;
+			rail.pending = null;
+		},
+
+		// The posts' elements, in order: the first is post Conversation.startFrom. (A post in its own group has its ID on
+		// the group's element; otherwise on its part of the group.)
+		elements: function() {
+			var all = getById("cPosts").querySelectorAll("[id^='p']"), els = [];
+			for (var i = 0; i < all.length; i++) if (/^p\d+$/.test(all[i].id)) els.push(all[i]);
+			return els;
+		},
+
+		// The index of the first element whose position (getBoundingClientRect) passes test - they're in order down the
+		// page - or els.length if none does.
+		search: function(els, test) {
+			var lo = 0, hi = els.length;
+			while (lo < hi) {
+				var mid = (lo + hi) >> 1;
+				if (test(els[mid].getBoundingClientRect())) hi = mid;
+				else lo = mid + 1;
+			}
+			return lo;
+		},
+
+		// The bottom of the page, as far as it scrolls.
+		maxScroll: function() {
+			return Math.max(document.documentElement.scrollHeight, document.body.scrollHeight) - getClientDimensions()[1];
+		},
+
+		// Work out which posts are on the screen, as the user scrolls: the handle follows the one at the top, the ones
+		// down to the bottom have been read, the Back area goes once its post is on the screen, and the address follows
+		// along. (Not while scrolling to a post, or while the posts for a jump load.)
+		update: function() {
+			var rail = Conversation.navs.rail, els = rail.pending === null ? rail.elements() : [];
+			if (els.length) {
+				var screen = getClientDimensions()[1], n = els.length;
+				var top = Math.min(n - 1, rail.search(els, function(r) {return r.bottom > 40;}));
+				var bottom = Math.max(top, rail.search(els, function(r) {return r.top >= screen - 40;}) - 1);
+				rail.current = Conversation.startFrom + top;
+				rail.onScreenTo = Conversation.startFrom + bottom;
+				// At the bottom of the page, the user is at the last post.
+				if (rail.end >= Conversation.postCount && rail.maxScroll() > 10 && getScrollTop() >= rail.maxScroll() - 4)
+					rail.current = rail.onScreenTo = Conversation.postCount - 1;
+
+				if (!rail.flying()) {
+					if (rail.onScreenTo + 1 > Conversation.lastRead) {
+						Conversation.lastRead = Math.min(rail.onScreenTo + 1, Conversation.postCount);
+						rail.saveLastRead();
+					}
+					if (Conversation.back !== null && Conversation.back >= rail.current && Conversation.back <= rail.onScreenTo) Conversation.setBack(null);
+					rail.address();
+				}
+			}
+			rail.show();
+		},
+
+		// Is the page scrolling to a post?
+		flying: function() {
+			var flight = Conversation.navs.rail.flight;
+			return flight && !flight.stopped;
+		},
+
+		// Keep the address following the post at the top of the screen (once the user stops scrolling), without adding to
+		// the history. (Not until they've moved from where the page started, so it doesn't get a "#" for nothing.)
+		address: function() {
+			var rail = Conversation.navs.rail;
+			clearTimeout(rail.addressTimeout);
+			rail.addressTimeout = setTimeout(function() {
+				if (rail.pending !== null || rail.flying()) return;
+				if (!window.location.hash && rail.current == rail.initial) return;
+				Conversation.setAddress(rail.current, false);
+			}, 300);
+		},
+
+		// Save how far the user has read (once they stop scrolling for a moment).
+		saveLastRead: function() {
+			var rail = Conversation.navs.rail;
+			if (!eso.user) return;
+			clearTimeout(rail.lastReadTimeout);
+			rail.lastReadTimeout = setTimeout(function() {
+				Ajax.request({
+					"url": eso.baseURL + "ajax.php?controller=conversation",
+					"post": "action=updateLastRead&id=" + Conversation.id + "&updateLastRead=" + Conversation.lastRead,
+					"background": true,
+					"quiet": true
+				});
+			}, 1000);
+		},
+
+		// How far the handle can move (px), where it goes for a post, and the post for where it is.
+		travel: function() {
+			var rail = Conversation.navs.rail;
+			return Math.max(1, rail.track.clientHeight - rail.handle.offsetHeight);
+		},
+		topFor: function(index) {
+			return Math.max(0, Math.min(1, index / Math.max(1, Conversation.postCount - 1))) * Conversation.navs.rail.travel();
+		},
+		indexAt: function(top) {
+			var last = Conversation.postCount - 1;
+			return Math.max(0, Math.min(last, Math.round(top / Conversation.navs.rail.travel() * last)));
+		},
+
+		// Draw the rail: the handle at the post at the top of the screen (or the one being jumped to), the unread area,
+		// the buttons, the Back area, and the reply area.
+		show: function() {
+			var rail = Conversation.navs.rail, count = Conversation.postCount;
+			var at = Conversation.at();
+			if (!rail.dragging) rail.showHandle(at, rail.topFor(at));
+			rail.count.innerHTML = count;
+
+			rail.unread.style.top = Math.min(rail.topFor(Conversation.lastRead) + rail.handle.offsetHeight / 2, rail.track.clientHeight) + "px";
+			rail.unread.style.display = Conversation.lastRead >= count ? "none" : "";
+
+			rail.setClass(rail.buttons.previous, "disabled", at <= 0);
+			rail.setClass(rail.buttons.next, "disabled", rail.end >= count && rail.onScreenTo >= count - 1 && rail.pending === null);
+
+			var waiting = rail.showReply() && getById("reply-textarea") && getById("reply-textarea").value;
+			rail.setClass(rail.buttons.last, "replyWaiting", waiting);
+			rail.buttons.first.title = eso.language["First"] + (eso.conversation.startTime ? " · " + rail.date(eso.conversation.startTime) : "");
+			rail.buttons.last.title = eso.language["Last"] + (eso.conversation.lastPostTime ? " · " + relativeTime(eso.conversation.lastPostTime) : "")
+				+ (waiting ? " · " + eso.language["replyWaiting"] : "");
+
+			rail.showBack();
+		},
+
+		// The reply area waits below the posts until the last post has loaded. Returns true if it's waiting.
+		showReply: function() {
+			var rail = Conversation.navs.rail, waiting = rail.end < Conversation.postCount;
+			rail.setClass(getById("cContent"), "moreBelow", waiting);
+			return waiting;
+		},
+
+		// Put the handle at top (px) for a post: its number, and its date in the tip.
+		showHandle: function(index, top) {
+			var rail = Conversation.navs.rail;
+			rail.handle.style.top = top + "px";
+			rail.from.innerHTML = index + 1;
+			rail.handle.title = rail.handle.firstChild.innerHTML.replace(/<.+?>/g, "");
+			rail.tip.innerHTML = rail.dateOf(index);
+			rail.placeTip();
+		},
+
+		// Put the date tip level with the middle of the handle: out in the margin beside the page if it fits there (with a
+		// little to spare), otherwise over the posts.
+		placeTip: function() {
+			var rail = Conversation.navs.rail;
+			rail.tip.style.top = rail.track.offsetTop + rail.handle.offsetTop + rail.handle.offsetHeight / 2 + "px";
+			var r = rail.el.getBoundingClientRect(), onLeft = /(^|\s)railLeft(\s|$)/.test(getById("cContent").className);
+			var room = onLeft ? r.left : document.documentElement.clientWidth - r.right;
+			rail.setClass(rail.el, "tipOutside", room >= rail.tip.offsetWidth + 12);
+		},
+
+		// A post's month and year: from the post cache, or for a post that hasn't loaded, worked out from the nearest posts
+		// that have (as if the posts between them were spread out evenly in time).
+		dateOf: function(index) {
+			var rail = Conversation.navs.rail, posts = Conversation.posts, last = Conversation.postCount - 1;
+			if (posts[index]) return rail.date(posts[index].time);
+			var before = index, after = index;
+			while (before >= 0 && !posts[before]) before--;
+			while (after <= last && !posts[after]) after++;
+			var i0 = before >= 0 ? before : 0, t0 = before >= 0 ? posts[before].time : eso.conversation.startTime;
+			var i1 = after <= last ? after : last, t1 = after <= last ? posts[after].time : eso.conversation.lastPostTime;
+			if (!t0 || !t1) return "";
+			return rail.date(i1 > i0 ? t0 + (t1 - t0) * (index - i0) / (i1 - i0) : t0);
+		},
+		date: function(time) {
+			var date = new Date(time * 1000);
+			try {return date.toLocaleDateString(document.documentElement.lang || undefined, {month: "short", year: "numeric"});}
+			catch (e) {return date.getFullYear();}
+		},
+
+		// The Back area: a ghost of the handle where it was before the user jumped, behind the handle (kept off the rail's
+		// borders at the ends). Its text takes the user back.
+		showBack: function() {
+			var rail = Conversation.navs.rail, back = getElementsByClassName(rail.track, "back")[0];
+			if (Conversation.back === null) {
+				if (back) rail.track.removeChild(back);
+				return;
+			}
+			if (!back) {
+				back = document.createElement("a");
+				back.className = "back";
+				back.innerHTML = eso.language["back"];
+				back.onclick = Conversation.goBack;
+				// First in the track, so the handle is drawn over it.
+				rail.track.insertBefore(back, rail.track.firstChild);
+			}
+			back.href = "#" + Conversation.back;
+			back.title = eso.language["backTitle"].replace("%s", Conversation.back + 1);
+			var top = Math.max(1, rail.topFor(Conversation.back));
+			back.style.top = top + "px";
+			back.style.height = Math.max(0, Math.min(rail.handle.offsetHeight, rail.track.clientHeight - 1 - top)) + "px";
+		},
+
+		// Previous/Next: move up or down a page's worth of posts. They're steps: no Back area or history entry.
+		step: function(dir) {
+			var rail = Conversation.navs.rail, count = Conversation.postCount, at = Conversation.at();
+			if (/(^|\s)disabled(\s|$)/.test((dir < 0 ? rail.buttons.previous : rail.buttons.next).className)) return false;
+			if (dir > 0 && at + eso.postsPerPage >= count) rail.moveTo(count - 1, "end");
+			else rail.moveTo(at + dir * eso.postsPerPage, "top");
+			return false;
+		},
+
+		// Go to a post, putting it at the top of the screen - or with scrollTo "end" or "reply", to the end of the
+		// conversation (the bottom of the page, or the reply area). Posts that have loaded are scrolled to; otherwise the
+		// stream starts again from the post, and the handle slides there while it loads. move is how the user moved (see
+		// navs). done is called once there.
+		moveTo: function(index, scrollTo, move, done) {
+			var rail = Conversation.navs.rail, count = Conversation.postCount, perPage = eso.postsPerPage;
+			if (!count) return;
+			var toEnd = scrollTo == "end" || scrollTo == "reply";
+			index = toEnd ? count - 1 : Math.max(0, Math.min(count - 1, parseInt(index, 10) || 0));
+			var from = Conversation.at(), loaded = index >= Conversation.startFrom && index < rail.end;
+
+			// Starting the stream again loses any posts being edited: check with the user first.
+			if (!loaded) {
+				if (Conversation.editingPosts > 0 && !confirm(Conversation.beforeUnload())) return;
+				Conversation.editingPosts = 0;
+			}
+
+			if (move == "jump" && Conversation.back === null && index != from) Conversation.setBack(from);
+			var push = (move == "jump" || move == "landmark") && index != from;
+			clearTimeout(rail.addressTimeout);
+			// The history entry being left keeps where the user was.
+			if (push) Conversation.setAddress(from, false);
+			Conversation.setAddress(index, push);
+
+			rail.cancel();
+
+			if (loaded) rail.scrollTo(index, scrollTo, rail.ready, done);
+			else {
+				var start = toEnd ? Math.max(0, count - perPage) : Math.max(0, Math.min(index, count - perPage));
+				var end = Math.min(count, start + perPage);
+				rail.pending = index;
+				rail.glide();
+				rail.show();
+				rail.fetch(start, end, function() {
+					Conversation.startFrom = start;
+					rail.end = end;
+					rail.side = Conversation.startSide(start);
+					Conversation.displayPosts();
+					rail.pending = null;
+					rail.scrollTo(index, scrollTo, false, done);
+				}, function() {
+					rail.pending = null;
+					rail.show();
+				});
+			}
+		},
+
+		// Scroll to a post that has loaded (or the end: see moveTo), smoothly if animate.
+		scrollTo: function(index, scrollTo, animate, done) {
+			var rail = Conversation.navs.rail, dest, reply = getById("reply");
+			rail.showReply();
+			if (scrollTo == "end") dest = rail.maxScroll();
+			else if (scrollTo == "reply" && reply) dest = getOffsetTop(reply) + reply.offsetHeight + 10 - getClientDimensions()[1];
+			else {
+				var el = rail.elements()[index - Conversation.startFrom];
+				dest = el ? getOffsetTop(el) - 10 : getScrollTop();
+			}
+			dest = Math.max(0, Math.min(rail.maxScroll(), dest));
+			var arrived = function() {
+				rail.update();
+				rail.maybeLoad();
+				if (done) done();
+			};
+			if (animate && Math.abs(dest - getScrollTop()) > 1) {
+				if (scrollAnimation) scrollAnimation.stop();
+				(rail.flight = scrollAnimation = new Animation(function(top, final) {
+					window.scroll(0, top);
+					if (final) arrived();
+				}, {begin: getScrollTop(), end: dest})).start();
+			}
+			else {
+				window.scroll(0, dest);
+				arrived();
+			}
+		},
+
+		// Let the handle slide to where it's going next (after a jump to posts that haven't loaded).
+		glide: function() {
+			var rail = Conversation.navs.rail;
+			if (eso.disableAnimation || !rail.ready) return;
+			rail.setClass(rail.handle, "gliding", true);
+			clearTimeout(rail.glideTimeout);
+			rail.glideTimeout = setTimeout(function() {rail.setClass(rail.handle, "gliding", false);}, 400);
+		},
+
+		// Drag the handle: it shows the post and date it's at, and jumps there when let go.
+		startDrag: function(y) {
+			var rail = Conversation.navs.rail;
+			rail.dragging = true;
+			rail.dragTo = null;
+			rail.grab = y - rail.handle.getBoundingClientRect().top;
+			rail.setClass(rail.handle, "dragging", true);
+			rail.setClass(rail.el, "dragging", true);
+			document.body.style.cursor = "row-resize";
+		},
+		drag: function(y) {
+			var rail = Conversation.navs.rail;
+			var top = Math.max(0, Math.min(rail.travel(), y - rail.track.getBoundingClientRect().top - rail.grab));
+			rail.dragTo = rail.indexAt(top);
+			rail.showHandle(rail.dragTo, top);
+		},
+		endDrag: function() {
+			var rail = Conversation.navs.rail;
+			if (!rail.dragging) return;
+			rail.dragging = false;
+			rail.setClass(rail.handle, "dragging", false);
+			rail.setClass(rail.el, "dragging", false);
+			document.body.style.cursor = "";
+			if (rail.dragTo !== null) rail.moveTo(rail.dragTo, "top", "jump");
+			else rail.show();
+		},
+
+		// Load more posts when the user gets near either end of the stream (600px from the screen). Not while posts are
+		// being edited: the posts at the edges are drawn again.
+		maybeLoad: function() {
+			var rail = Conversation.navs.rail;
+			if (rail.loading || rail.pending !== null || rail.flying() || rail.dragging || Conversation.editingPosts > 0 || new Date().getTime() < rail.retryAt) return;
+			var r = getById("cPosts").getBoundingClientRect(), screen = getClientDimensions()[1];
+			if (rail.end < Conversation.postCount && r.bottom - screen < 600) rail.load(1);
+			else if (Conversation.startFrom > 0 && r.top > -600) rail.load(-1);
+		},
+
+		// Load a page's worth of posts below the stream (dir 1) or above it (dir -1).
+		load: function(dir) {
+			var rail = Conversation.navs.rail, perPage = eso.postsPerPage;
+			var from = dir > 0 ? Conversation.startFrom : Math.max(0, Conversation.startFrom - perPage);
+			var to = dir > 0 ? Math.min(Conversation.postCount, rail.end + perPage) : rail.end;
+			rail.loading = true;
+			rail.fetch(from, to, function() {
+				rail.loading = false;
+				// (If a post is being edited now, they'll be added after - they're in the post cache.)
+				if (Conversation.editingPosts > 0) return;
+				rail.extend(from, to);
+				rail.maybeLoad();
+			}, function() {
+				rail.loading = false;
+				rail.retryAt = new Date().getTime() + 5000;
+			});
+		},
+
+		// Add posts that are in the post cache above or below the stream, so it runs from `from` to before `to`. Only the
+		// edges are drawn: the new posts, and the post group at that end of the stream (which they might join, if they're
+		// by the same member). The post at the top of the screen stays where it is, unless anchor is false.
+		extend: function(from, to, anchor) {
+			var rail = Conversation.navs.rail, start = Conversation.startFrom, end = rail.end;
+			var place = anchor === false ? null : rail.place();
+			if (from < start) {
+				var first = rail.groups()[0], redrawTo = start + (first ? rail.postsIn(first) : 0);
+				// The first post's avatar goes on whichever side keeps the avatars of the posts already showing where they
+				// are.
+				if (eso.avatarAlignment == "alternate") rail.side = Conversation.sidesFor(from, start, "r").next == rail.side ? "r" : "l";
+				Conversation.startFrom = from;
+				rail.replace(first, Conversation.postsHtml(from, redrawTo, Conversation.sidesFor(from, redrawTo, rail.side)), false);
+			}
+			if (to > end) {
+				var groups = rail.groups(), last = groups[groups.length - 1], redrawFrom = end - (last ? rail.postsIn(last) : 0);
+				rail.end = to;
+				rail.replace(last, Conversation.postsHtml(redrawFrom, to, Conversation.sidesFor(Conversation.startFrom, to, rail.side)), true);
+			}
+			if (place) rail.restore(place);
+			Conversation.postsDrawn(Conversation.startFrom, rail.end);
+		},
+
+		// The elements in #cPosts that hold posts: post groups, and posts shown collapsed.
+		groups: function() {
+			var children = getById("cPosts").childNodes, groups = [];
+			for (var i = 0; i < children.length; i++) if (children[i].nodeType == 1 && children[i].tagName.toLowerCase() == "div") groups.push(children[i]);
+			return groups;
+		},
+
+		postsIn: function(group) {
+			var all = group.querySelectorAll("[id^='p']"), n = /^p\d+$/.test(group.id) ? 1 : 0;
+			for (var i = 0; i < all.length; i++) if (/^p\d+$/.test(all[i].id)) n++;
+			return n;
+		},
+
+		// Draw html in place of a post group (and the <hr/> before it), or at the start or end of the posts if there isn't
+		// one.
+		replace: function(group, html, atEnd) {
+			var cPosts = getById("cPosts"), marker = document.createElement("div");
+			if (group) {
+				var hr = group.previousSibling;
+				while (hr && hr.nodeType != 1) hr = hr.previousSibling;
+				if (hr && hr.tagName.toLowerCase() != "hr") hr = null;
+				cPosts.insertBefore(marker, hr || group);
+				if (hr) cPosts.removeChild(hr);
+				cPosts.removeChild(group);
+			}
+			else if (atEnd) cPosts.appendChild(marker);
+			else cPosts.insertBefore(marker, cPosts.firstChild);
+			marker.insertAdjacentHTML("beforebegin", html);
+			cPosts.removeChild(marker);
+		},
+
+		// Remember where the post at the top of the screen is, so restore() can keep it there while the posts change.
+		place: function() {
+			var rail = Conversation.navs.rail, els = rail.elements();
+			if (!els.length) return null;
+			var el = els[Math.min(els.length - 1, rail.search(els, function(r) {return r.bottom > 40;}))];
+			return {id: el.id, top: el.getBoundingClientRect().top};
+		},
+		restore: function(place) {
+			var el = place && getById(place.id);
+			if (el) window.scrollBy(0, el.getBoundingClientRect().top - place.top);
+		},
+
+		// Make sure all the posts in the stream are in the post cache, then draw them again (unless dontDisplay).
+		reload: function(dontDisplay) {
+			var rail = Conversation.navs.rail;
+			rail.end = Math.min(rail.end, Conversation.postCount);
+			Conversation.startFrom = Math.min(Conversation.startFrom, rail.end);
+			rail.fetch(Conversation.startFrom, rail.end, function() {
+				if (!dontDisplay) Conversation.displayPosts();
+			});
+		},
+
+		// New and edited posts (from checking for them). Edited ones in the stream are drawn again. New ones are added to
+		// the end if the stream reaches it; the user reads them by scrolling down. Returns true if there are new posts.
+		newPosts: function(result, oldPostCount) {
+			var rail = Conversation.navs.rail, count = Conversation.postCount;
+
+			// Posts have been deleted forever, and we don't know which: get the stream again (the post at the top of the
+			// screen stays where it is, if it's still there).
+			if (count < oldPostCount) {
+				rail.cancel();
+				rail.shifts++;
+				Conversation.posts = [];
+				rail.reload();
+				return false;
+			}
+
+			if (count > oldPostCount && Conversation.posts[count - 1]) eso.conversation.lastPostTime = Conversation.posts[count - 1].time;
+			for (var i = oldPostCount; i < count; i++) if (Conversation.posts[i]) Conversation.posts[i].animateNew = true;
+			var edited = false, grow = rail.end >= oldPostCount && count > oldPostCount;
+			for (var i in result.newPosts) if (i >= Conversation.startFrom && i < Math.min(rail.end, oldPostCount)) edited = true;
+			if (!edited && !grow) rail.show();
+			// (Drawing them again needs the posts around them, which might not be in the cache: the server drew them.)
+			else rail.fetch(Conversation.startFrom, rail.end, function() {
+				if (!edited) rail.extend(Conversation.startFrom, Conversation.postCount);
+				else {
+					if (grow) rail.end = Conversation.postCount;
+					Conversation.displayPosts();
+				}
+			});
+			return count > oldPostCount;
+		},
+
+		setClass: function(element, name, on) {
+			var padded = " " + element.className + " ", has = padded.indexOf(" " + name + " ") != -1;
+			if (on && !has) element.className = (element.className + " " + name).replace(/^\s+/, "");
+			else if (!on && has) element.className = padded.replace(" " + name + " ", " ").replace(/^\s+|\s+$/g, "");
+		},
+
+		at: function() {
+			var rail = Conversation.navs.rail;
+			return rail.pending !== null ? rail.pending : rail.current;
+		},
+		top: function() {return getById("cPosts");},
+		bottom: function() {return getById("cReplyArea");}
+	}
 },
 
 // Initialize the pagination bars: add click and mouse handling events.
@@ -1255,7 +2156,7 @@ initPagination: function() {
 		
 		// Add some mouse handlers.
 		pg.middle.onclick = Conversation.jumpTo;
-		pg.unread.onclick = function() {Conversation.moveTo(Conversation.lastRead);};
+		pg.unread.onclick = function() {Conversation.moveTo(Conversation.lastRead, null, "landmark");};
 		pg.viewingPosts.onmousedown = Conversation.mouseDown;
 		pg.viewingPosts.onmouseup = Conversation.mouseUp;
 
@@ -1328,19 +2229,21 @@ initReply: function() {
 },
 
 // Reload the conversation post display, starting from a specific post.
-reloadPosts: function(startFrom, scrollTo, dontDisplay) {
+reloadPosts: function(startFrom, scrollTo, dontDisplay, move) {
+
+	if (Conversation.nav.stream) return Conversation.nav.reload(dontDisplay);
 	
 	// Make sure startFrom is a number within range.
 	startFrom = Math.max(0, Math.min(Conversation.postCount, parseInt(startFrom)));
 
 	// Prevent generating negative limits.
 	if (startFrom >= Conversation.postCount) {
-		startFrom = Math.max(0, Conversation.postCount - eso.postsPerPage);
+		startFrom = Conversation.lastStart();
 		end = Conversation.postCount;
 	}
 	
-	// Update the window hash.
-	Conversation.startFrom = window.location.hash = startFrom;
+	// Update the address and history.
+	Conversation.setStartFrom(startFrom, move);
 	
 	// Do we need to make an ajax request to get more post information?
 	// Within the posts we will be viewing, what are the first and last ones we _don't_ have? We'll need to fetch those.
@@ -1399,7 +2302,11 @@ updatePostTimes: function() {
 // Change and save a guest's avatar alignment.
 changeAvatarAlignment: function(alignment) {
 	eso.avatarAlignment = alignment;
-	Conversation.moveTo(Conversation.startFrom);
+	if (Conversation.nav.stream) {
+		Conversation.nav.side = Conversation.startSide(Conversation.startFrom);
+		Conversation.reloadPosts();
+	}
+	else Conversation.moveTo(Conversation.startFrom);
 	Ajax.request({
 		"url": eso.baseURL + "ajax.php?controller=conversation",
 		"post": "action=saveAvatarAlignment&avatarAlignment=" + alignment,
@@ -1412,9 +2319,12 @@ checkForNewPosts: function() {
 	if (Conversation.editingPosts > 0) return false;
 	// Ensure postCount is a valid number before using it
 	var postCount = parseInt(Conversation.postCount) || 0;
+	// If we're viewing the last post, the new posts will be shown, so the server can mark them as read. (Not with the
+	// side rail: they're added below, and marked as read when the user scrolls to them.)
+	var showing = Conversation.startFrom + eso.postsPerPage >= postCount && postCount > 0 && !Conversation.nav.stream;
 	return {
 		"url": eso.baseURL + "ajax.php?controller=conversation",
-		"post": "action=getNewPosts&id=" + Conversation.id + "&lastActionTime=" + Conversation.lastActionTime + (Conversation.startFrom + eso.postsPerPage >= postCount && postCount > 0 ? "&oldPostCount=" + postCount : "")
+		"post": "action=getNewPosts&id=" + Conversation.id + "&lastActionTime=" + Conversation.lastActionTime + (showing ? "&oldPostCount=" + postCount : "")
 	};
 },
 
@@ -1437,6 +2347,8 @@ showNewPosts: function(result) {
 	Conversation.postCount = result.postCount;
 	Conversation.lastActionTime = result.lastActionTime;
 	var newPosts = Conversation.postCount - oldPostCount;
+
+	if (Conversation.nav.stream) return Conversation.nav.newPosts(result, oldPostCount);
 	
 	// Handle permanently deleted posts (when postCount decreases)
 	if (newPosts < 0) {
@@ -1453,10 +2365,8 @@ showNewPosts: function(result) {
 			delete Conversation.posts[i];
 		}
 		// Adjust startFrom if we're now past the end
-		if (Conversation.startFrom >= Conversation.postCount && Conversation.postCount > 0) {
-			Conversation.startFrom = Math.max(0, Conversation.postCount - eso.postsPerPage);
-			window.location.hash = Conversation.startFrom;
-		}
+		if (Conversation.startFrom >= Conversation.postCount && Conversation.postCount > 0)
+			Conversation.setStartFrom(Conversation.lastStart());
 		// Reload the current view to get posts with correct indices
 		Conversation.reloadPosts(Conversation.startFrom, null, false);
 		return true; // Don't continue with normal new posts handling
@@ -1464,17 +2374,15 @@ showNewPosts: function(result) {
 	
 	// Store the current position of the bottom pagination bar within the browser's window so it won't move
 	// when changing the post area HTML.
-	Conversation.scrollStart = getOffsetTop(Conversation.paginations[1].bar) - getScrollTop();
-	
-	// Show the unread area.
-	Conversation.unreadWidth += newPosts * (100 / Conversation.postCount);
+	Conversation.holdPlace();
 	
 	// Mark the new posts for animation.
 	for (var i = oldPostCount; i < Conversation.postCount; i++) Conversation.posts[i].animateNew = true;
 	
-	// If we were viewing the last post, move to the _new_ last post.
-	if (Conversation.startFrom + eso.postsPerPage >= oldPostCount) {
-		
+	// If we were viewing the last post, move to the _new_ last post. (Not as pages: the new posts fill the page the user
+	// is reading, and any that don't fit go on the next page.)
+	if (Conversation.startFrom + eso.postsPerPage >= oldPostCount && !Conversation.nav.paged) {
+
 		// If the amount of new posts is greater than the posts per page, go to the first new post.
 		if (newPosts > eso.postsPerPage) Conversation.moveTo(oldPostCount, "top");
 		
@@ -1495,30 +2403,54 @@ isCollapsed: function(post) {
 	return post.deleteMember || post.hidden;
 },
 
-// Update the post area with new post HTML.
-displayPosts: function(scrollTo) {
-	
-	// Work out some initial details.
-	var max = Math.min(Conversation.startFrom + eso.postsPerPage, Conversation.postCount);
-	var side = false;
+// The side the first post's avatar goes on, showing posts from startFrom (the same as the server's).
+startSide: function(startFrom) {
 	switch (eso.avatarAlignment || "alternate") {
-		case "alternate": side = Conversation.startFrom % 2 ? "l" : "r"; break;
-		case "right": side = "r"; break;
-		case "left": side = "l"; break;
+		case "alternate": return startFrom % 2 ? "l" : "r";
+		case "right": return "r";
+		case "left": return "l";
 	}
-	var html = [];
+	return false;
+},
 
-	// Work out which side each post's avatar goes on as if hidden posts were shown.
+// Work out which side each post's avatar goes on (as if hidden posts were shown), from post `from` - whose avatar goes on
+// `side` - to before `to`. With alternating avatars, the side swaps when the member changes; deleted posts don't have
+// one. Returns {post index: side}, and as "next", the side the post at `to` would get.
+sidesFor: function(from, to, side) {
 	var sides = {};
-	for (var k = Conversation.startFrom; k < max; k++) {
+	for (var k = from; k < to; k++) {
 		var post = Conversation.posts[k], next = Conversation.posts[k + 1];
 		if (typeof post == "undefined" || post.deleteMember) continue;
 		sides[k] = side;
 		if (eso.avatarAlignment == "alternate" && typeof next != "undefined" && !next.deleteMember && next.name != post.name) side = side == "r" ? "l" : "r";
 	}
-	
-	// Loop through all the posts we are displaying and add their HTML.
-	for (var k = Conversation.startFrom; k < max; k++) {
+	sides.next = side;
+	return sides;
+},
+
+// Where the posts on the page end (just after the last one).
+viewEnd: function() {
+	if (Conversation.nav.stream) return Conversation.nav.end;
+	return Math.min(Conversation.startFrom + eso.postsPerPage, Conversation.postCount);
+},
+
+// Update the post area with new post HTML.
+displayPosts: function(scrollTo) {
+	var from = Conversation.startFrom, to = Conversation.viewEnd(), nav = Conversation.nav;
+	var place = nav.stream ? nav.place() : null;
+	getById("cPosts").innerHTML = Conversation.postsHtml(from, to, Conversation.sidesFor(from, to, nav.stream ? nav.side : Conversation.startSide(from)));
+	if (place) nav.restore(place);
+	Conversation.postsDrawn(from, to, scrollTo);
+},
+
+// Get the HTML for the posts from `from` to before `to`, with their avatars on `sides` (see sidesFor). Posts in a row by
+// the same member are drawn as one 'group', so from and to have to be where groups start and end: the start or end of
+// the posts on the page, or of a group in them.
+postsHtml: function(from, to, sides) {
+	var lo = Conversation.startFrom, hi = Conversation.viewEnd(), side = false;
+	var html = [];
+
+	for (var k = from; k < to; k++) {
 
 		// Hmmm... missing data!
 		if (typeof Conversation.posts[k] == "undefined") {
@@ -1550,7 +2482,7 @@ displayPosts: function(scrollTo) {
 
 		// If this post is hidden from the user...
 		if (post.hidden) {
-			var prev = k != Conversation.startFrom ? Conversation.posts[k - 1] : undefined, next = k != max - 1 ? Conversation.posts[k + 1] : undefined;
+			var prev = k != lo ? Conversation.posts[k - 1] : undefined, next = k != hi - 1 ? Conversation.posts[k + 1] : undefined;
 			var joinAbove = typeof prev != "undefined" && prev.name == post.name && !Conversation.isCollapsed(prev);
 			var joinBelow = typeof next != "undefined" && next.name == post.name && !next.deleteMember;
 			var toggle = "<div class='showHide " + (side != "l" ? "onLeft" : "onRight") + "'>" + (post.hiddenByUser ? makeUnhideLink(post.id) : window[!post.body ? "makeShowHiddenLink" : "makeHideHiddenLink"](post.id)) + "</div>";
@@ -1568,11 +2500,11 @@ displayPosts: function(scrollTo) {
 		}
 
 		// If the post before this one is by a different member to this one, start a new post 'group'.
-		if (k == Conversation.startFrom || typeof Conversation.posts[k - 1] == "undefined" || Conversation.posts[k - 1]["name"] != post.name || Conversation.isCollapsed(Conversation.posts[k - 1])) {
+		if (k == lo || typeof Conversation.posts[k - 1] == "undefined" || Conversation.posts[k - 1]["name"] != post.name || Conversation.isCollapsed(Conversation.posts[k - 1])) {
 			html.push("<hr/><div class='p "); if (side) html.push(side); html.push(" c", post.color, "'");
 			
 			// If this post is in its own group, assign the ID to the whole post (not just the post 'part').
-			if (typeof Conversation.posts[k + 1] == "undefined" || Conversation.posts[k + 1]["name"] != post.name || Conversation.isCollapsed(Conversation.posts[k + 1])) {
+			if (k == hi - 1 || typeof Conversation.posts[k + 1] == "undefined" || Conversation.posts[k + 1]["name"] != post.name || Conversation.isCollapsed(Conversation.posts[k + 1])) {
 				singlePost = true;
 				html.push(" id='p", post.id, "'");
 			}
@@ -1610,16 +2542,20 @@ displayPosts: function(scrollTo) {
 		html.push("</div></div><div class='body'>", post.body, "</div></div>");
 
 		// If the post after this one is by a different member to this one, end the post 'group'.
-		if (k == max - 1 || typeof Conversation.posts[k + 1] == "undefined" || Conversation.posts[k + 1]["name"] != post.name || Conversation.isCollapsed(Conversation.posts[k + 1])) {
+		if (k == hi - 1 || typeof Conversation.posts[k + 1] == "undefined" || Conversation.posts[k + 1]["name"] != post.name || Conversation.isCollapsed(Conversation.posts[k + 1])) {
 			html.push("</div>"); if (side) html.push("<div class='avatar'>", makeMemberLink(post.memberId, "<img src='" + (post.avatar || ("skins/" + eso.skin + "/" + (side == "l" ? eso.avatarLeft : eso.avatarRight))) + "' alt=''/>"), "</div>");
 			html.push("<div class='clear'></div></div>");
 		}
 	}
 
-	getById("cPosts").innerHTML = html.join("");
-	
+	return html.join("");
+},
+
+// After drawing posts (from `from` to before `to`), set up links in them, animate new ones, and scroll (see scrollTo).
+postsDrawn: function(from, to, scrollTo) {
+
 	// Loop through all post links (i.e. "go to this post" links) and add a click handler to check if the post they are
-	// directed at is in the current conversation post cache. If it is, just scroll up to it.
+	// directed at is in the current conversation post cache. If it is, go to it without loading the page.
 	var postLinks = getElementsByClassName(getById("cPosts"), "postLink");
 	for (var i = 0; i < postLinks.length; i++) {
 		var linkParts = postLinks[i].href.split("/");
@@ -1628,10 +2564,12 @@ displayPosts: function(scrollTo) {
 			postLinks[i].onclick = function onclick() {
 				for (var i in Conversation.posts) {
 					if (Conversation.posts[i].id == this.postId) {
+						if (Conversation.nav.stream) Conversation.moveTo(i, "top", "jump");
 						// If the post is on the current page, scroll up to it.
-						if (i >= Conversation.startFrom - eso.postsPerPage) Conversation.scrollTo(getById("p" + this.postId).offsetTop);
-						// Otherwise, move the pagination to where this post is.
-						else Conversation.moveTo(i, "top");
+						else if (getById("p" + this.postId)) Conversation.scrollTo(getById("p" + this.postId).offsetTop);
+						// Otherwise, move the pagination to where this post is. (As pages, to the page it's on, and
+						// scroll to it there.)
+						else Conversation.moveTo(i, Conversation.nav.paged ? "p" + this.postId : "top", "jump");
 						return false;
 					}
 				}
@@ -1652,14 +2590,15 @@ displayPosts: function(scrollTo) {
 	}
 	
 	// Animate new posts.
-	for (var i = Conversation.startFrom; i < max; i++) {
-		if (Conversation.posts[i].animateNew) {
+	for (var i = from; i < to; i++) {
+		if (Conversation.posts[i] && Conversation.posts[i].animateNew) {
 			Conversation.animateNewPost(getById("p" + Conversation.posts[i].id));
 			Conversation.posts[i].animateNew = false;
 		}
 	}
 	
 	Conversation.scrollTo(scrollTo);
+	if (Conversation.nav.stream) Conversation.nav.update();
 },
 
 // Scroll to a specific position on the conversation page.
@@ -1668,27 +2607,27 @@ scrollTo: function(scrollTo) {
 	Conversation.scrollDest = false;
 	switch (scrollTo) {
 		
-		// Scroll to the top pagination bar.
+		// Scroll to the top of the posts (the top pagination bar).
 		case "top":
-			if (getScrollTop() > getOffsetTop(Conversation.paginations[0].bar) - 10)
-				Conversation.scrollDest = getOffsetTop(Conversation.paginations[0].bar) - 10;
+			if (getScrollTop() > getOffsetTop(Conversation.nav.top()) - 10)
+				Conversation.scrollDest = getOffsetTop(Conversation.nav.top()) - 10;
 			break;
 		
-		// Scroll to the bottom pagination bar.
+		// Scroll to the bottom of the posts (the bottom pagination bar).
 		case "bottom":
-			if (getScrollTop() < getOffsetTop(Conversation.paginations[1].bar) + Conversation.paginations[1].bar.offsetHeight + 10 - getClientDimensions()[1])
-				Conversation.scrollDest = getOffsetTop(Conversation.paginations[1].bar) + Conversation.paginations[1].bar.offsetHeight + 10 - getClientDimensions()[1];
+			if (getScrollTop() < getOffsetTop(Conversation.nav.bottom()) + Conversation.nav.bottom().offsetHeight + 10 - getClientDimensions()[1])
+				Conversation.scrollDest = getOffsetTop(Conversation.nav.bottom()) + Conversation.nav.bottom().offsetHeight + 10 - getClientDimensions()[1];
 			break;
 		
 		// Scroll back to where the bottom pagination bar was on the screen (when content height above it changes).
 		case "pagination":
-			window.scroll(0, getOffsetTop(Conversation.paginations[1].bar) - Conversation.scrollStart);
+			window.scroll(0, getOffsetTop(Conversation.nav.bottom()) - Conversation.scrollStart);
 			return;
 			
 		// Same as above.
 		case "newReply":
 			if (Conversation.postCount <= eso.postsPerPage) return;
-			window.scroll(0, getOffsetTop(Conversation.paginations[1].bar) - Conversation.scrollStart);
+			window.scroll(0, getOffsetTop(Conversation.nav.bottom()) - Conversation.scrollStart);
 			return;
 			
 		// Scroll to the reply area.
@@ -1696,7 +2635,12 @@ scrollTo: function(scrollTo) {
 			Conversation.scrollDest = getOffsetTop(getById("reply")) + getById("reply").offsetHeight - getClientDimensions()[1] + 10;
 			break;
 			
-		default: Conversation.scrollDest = parseInt(scrollTo);
+		default:
+			// A post ("p" and its ID).
+			if (/^p\d+$/.test(scrollTo)) {
+				if (getById(scrollTo)) Conversation.scrollDest = getOffsetTop(getById(scrollTo)) - 10;
+			}
+			else Conversation.scrollDest = parseInt(scrollTo);
 	}
 	// Animate the scroll.
 	if (Conversation.scrollDest) animateScroll(Conversation.scrollDest);
@@ -1715,7 +2659,7 @@ mouseDown: function(e) {
 	Conversation.draggingHandle = this;
 	Conversation.mouseStart = e.clientX;
 	Conversation.marginLeft = parseFloat(Conversation.paginations[0].viewingPosts.style.marginLeft);
-	Conversation.scrollStart = getOffsetTop(Conversation.paginations[1].bar) - getScrollTop();
+	Conversation.holdPlace();
 	if (Conversation.paginationAnimation) Conversation.paginationAnimation.stop();
 },
 
@@ -1724,7 +2668,7 @@ mouseUp: function(e) {
 	if (!e) e = window.event;
 	document.body.style.cursor = "auto";
 	if (Conversation.draggingHandle) 
-		Conversation.moveToPercent(parseFloat(Conversation.paginations[0].viewingPosts.style.marginLeft), Conversation.draggingHandle == Conversation.paginations[1].viewingPosts ? "pagination" : null);
+		Conversation.moveToPercent(parseFloat(Conversation.paginations[0].viewingPosts.style.marginLeft), Conversation.draggingHandle == Conversation.paginations[1].viewingPosts ? "pagination" : null, "jump");
 	Conversation.draggingHandle = false;
 	Conversation.mouseStart = null;
 },
@@ -1756,7 +2700,7 @@ touchStart: function(e) {
 		Conversation.draggingHandle = this;
 		Conversation.mouseStart = e.touches[0].clientX;
 		Conversation.marginLeft = parseFloat(Conversation.paginations[0].viewingPosts.style.marginLeft);
-		Conversation.scrollStart = getOffsetTop(Conversation.paginations[1].bar) - getScrollTop();
+		Conversation.holdPlace();
 		if (Conversation.paginationAnimation) Conversation.paginationAnimation.stop();
 	}
 },
@@ -1786,7 +2730,7 @@ touchEnd: function(e) {
 	if (!e) e = window.event;
 	document.body.style.cursor = "auto";
 	if (Conversation.draggingHandle) {
-		Conversation.moveToPercent(parseFloat(Conversation.paginations[0].viewingPosts.style.marginLeft), Conversation.draggingHandle == Conversation.paginations[1].viewingPosts ? "pagination" : null);
+		Conversation.moveToPercent(parseFloat(Conversation.paginations[0].viewingPosts.style.marginLeft), Conversation.draggingHandle == Conversation.paginations[1].viewingPosts ? "pagination" : null, "jump");
 	}
 	Conversation.draggingHandle = false;
 	Conversation.mouseStart = null;
@@ -1840,7 +2784,7 @@ nextPage: function() {
 // Go to the previous page.
 prevPage: function() {
 	if (!this.className || this.className.indexOf("disabled") == -1) {
-		Conversation.scrollStart = getOffsetTop(Conversation.paginations[1].bar) - getScrollTop();
+		Conversation.holdPlace();
 		Conversation.moveTo(Math.max(0, Conversation.startFrom - eso.postsPerPage), this == Conversation.paginations[1].previous ? "pagination" : "bottom");
 	}
 	return false;
@@ -1848,14 +2792,14 @@ prevPage: function() {
 
 // Go to the first page.
 firstPage: function() {
-	Conversation.moveTo(0, "top");
+	Conversation.moveTo(0, "top", "landmark");
 	return false;
 },
 
 // Go to the last page.
 lastPage: function() {
-	Conversation.scrollStart = getOffsetTop(Conversation.paginations[1].bar) - getScrollTop();
-	Conversation.moveTo(Math.max(0, Conversation.postCount - eso.postsPerPage), this == Conversation.paginations[1].last ? "pagination" : "bottom");
+	Conversation.holdPlace();
+	Conversation.moveTo(Conversation.lastStart(), this == Conversation.paginations[1].last ? "pagination" : "bottom", "landmark");
 	return false;
 },
 
@@ -1873,58 +2817,40 @@ jumpTo: function(e) {
 	
 	// Move the handle so its middle is where the user clicked.
 	var startFromPercent = Math.max(0, Math.min(100 - Conversation.handleWidth, clickPercent - Conversation.handleWidth / 2));
-	Conversation.scrollStart = getOffsetTop(Conversation.paginations[1].bar) - getScrollTop();
-	Conversation.moveToPercent(startFromPercent, this == Conversation.paginations[1].middle ? "pagination" : null);
+	Conversation.holdPlace();
+	Conversation.moveToPercent(startFromPercent, this == Conversation.paginations[1].middle ? "pagination" : null, "jump");
 },
 
-// Move to a specific position. Takes care of pagination, animation, and reloading the posts.
-moveTo: function(startFrom, scrollTo) {
+// Move to a specific position. Takes care of the navigation, history, and reloading the posts. move is how the user
+// moved, if it was a jump ("jump" or "landmark" - see navs).
+moveTo: function(startFrom, scrollTo, move) {
+	if (Conversation.nav.moveTo) return Conversation.nav.moveTo(startFrom, scrollTo, move);
+	startFrom = parseInt(startFrom) || 0;
+	if (Conversation.nav.paged) startFrom = Conversation.pageStart(startFrom);
 	window[Conversation.postCount ? "show" : "hide"](getById("cBody"));
 	
 	// Check if we're editing any posts - if we are, confirm it with the user.
 	if (Conversation.editingPosts > 0 && !confirm(Conversation.beforeUnload())) startFrom = Conversation.startFrom;
 	else Conversation.editingPosts = 0;
-	
-	// Update the numbers in '1-20 of 38 posts', and disable/enable previous/next buttons if necessary.
-	for (var i in Conversation.paginations) {
-		Conversation.paginations[i].from.innerHTML = Math.max(parseInt(startFrom) + 1, 1);
-		Conversation.paginations[i].to.innerHTML = Math.min(Math.max(startFrom, 0) + eso.postsPerPage, Conversation.postCount);
-		Conversation.paginations[i].count.innerHTML = Conversation.postCount;
-		Conversation.paginations[i].viewingPosts.title = Conversation.paginations[i].viewingPosts.firstChild.innerHTML.replace(/<.+?>/g, "");
-		if (startFrom <= 0) disable(Conversation.paginations[i].previous);
-		else enable(Conversation.paginations[i].previous);
-		if (startFrom + eso.postsPerPage >= Conversation.postCount) disable(Conversation.paginations[i].next);
-		else enable(Conversation.paginations[i].next);
-	}
-	
-	// Work out where the handle should be in terms of %.
-	var minPercent = 125 / Conversation.paginations[0].middle.offsetWidth;
-	var curHandleWidth = Math.max(eso.postsPerPage / Conversation.postCount, minPercent) * 100;
-	if (Conversation.postCount <= eso.postsPerPage) var percentPerPost = 100 / Conversation.postCount;
-	else var percentPerPost = (100 - curHandleWidth) / (Conversation.postCount - eso.postsPerPage);
-	
-	// Work out how wide the handle can be.
-	Conversation.handleWidth = Math.max(percentPerPost * Math.min(Conversation.postCount - startFrom, eso.postsPerPage), minPercent * 100);
-	Conversation.handlePos = Math.min(100 - Conversation.handleWidth, startFrom * percentPerPost);
-	
+
+	Conversation.updateBack(startFrom, move);
+
 	// Are we overlapping the unread section?
 	if (Math.min(startFrom + eso.postsPerPage, Conversation.postCount) > Conversation.lastRead) {
 		Conversation.lastRead = Math.min(startFrom + eso.postsPerPage, Conversation.postCount);
-		Conversation.unreadWidth = Math.max(100 - Conversation.lastRead * (100 / Conversation.postCount), 0);
 		Conversation.updateLastRead = true;
 	}
 	
-	// Animate the handle - let it slide!
-	Conversation.animatePagination();
+	Conversation.nav.show(startFrom);
 	
 	// Update the posts that are displaying.
-	Conversation.reloadPosts(startFrom, scrollTo);
+	Conversation.reloadPosts(startFrom, scrollTo, false, move);
 },
 
 // Move to a specific post, but work out what post from a position (percent) in the bar.
-moveToPercent: function(startFromPercent, scrollTo) {
+moveToPercent: function(startFromPercent, scrollTo, move) {
 	var postNum = Math.round(startFromPercent * (Conversation.postCount - eso.postsPerPage) / Math.max(100 - Conversation.handleWidth, 1));
-	Conversation.moveTo(postNum, scrollTo);
+	Conversation.moveTo(postNum, scrollTo, move);
 },
 
 // If the user hasn't disabled external link warnings, confirm before clicking on the link.
@@ -1974,16 +2900,29 @@ addReply: function() {
 			Conversation.postCount = this.result.postCount;
 			Conversation.lastActionTime = eso.time = this.result.lastActionTime;
 			newPosts = Conversation.postCount - oldPostCount;
-			Conversation.scrollStart = getOffsetTop(Conversation.paginations[1].bar) - getScrollTop();
+			Conversation.holdPlace();
 				
 			// Mark the new posts for animation.
 			for (i = oldPostCount; i < Conversation.postCount; i++) Conversation.posts[i].animateNew = true;
+
+			// With a stream (the side rail), the reply area is only there once the stream reaches the end: add the new
+			// posts to it, keeping the reply area where it is on the screen.
+			if (Conversation.nav.stream) {
+				eso.conversation.lastPostTime = Conversation.lastActionTime;
+				if (Conversation.nav.end >= oldPostCount) {
+					Conversation.nav.extend(Conversation.startFrom, Conversation.postCount, false);
+					Conversation.scrollTo("pagination");
+				}
+				else Conversation.nav.moveTo(Conversation.postCount - 1, "end");
+				Conversation.poller.start();
+				return;
+			}
 				
 			// Move the to last post.
 			// If the amount of new posts is greater than the posts per page, go to the first new post.
 			if (newPosts > eso.postsPerPage) Conversation.moveTo(oldPostCount);
 			// If we're _just_ on the edge of the conversation, move forward the amount of new posts.
-			else if (Conversation.startFrom + eso.postsPerPage <= Conversation.postCount) Conversation.moveTo(Conversation.postCount - eso.postsPerPage, "newReply");
+			else if (Conversation.startFrom + eso.postsPerPage <= Conversation.postCount) Conversation.moveTo(Conversation.lastStart(), "newReply");
 			// Otherwise, just display from where we currently are.
 			else Conversation.moveTo(Conversation.startFrom, "newReply");
 			
@@ -2354,28 +3293,33 @@ deletePostForever: function(postId) {
 				// Shift all posts after the deleted one down by 1
 				// Posts are indexed by their position in the conversation (0, 1, 2, ...)
 				// When we delete post at index N, all posts after N need to shift to N, N+1, N+2, etc.
-				// We need to process in reverse order to avoid overwriting posts before moving them
+				// Each post moves into the place below it, so go upwards (each place has been moved out of before it's
+				// filled). Places we don't have a post for stay empty.
 				var maxIndex = -1;
 				for (var i in Conversation.posts) {
 					var idx = parseInt(i);
 					if (!isNaN(idx) && idx > maxIndex) maxIndex = idx;
 				}
 				
-				// Shift posts down by 1, processing from highest to lowest index
-				if (maxIndex >= postIndex) {
-					for (var i = maxIndex; i > postIndex; i--) {
-						if (typeof Conversation.posts[i] != "undefined") {
-							Conversation.posts[i - 1] = Conversation.posts[i];
-							delete Conversation.posts[i];
-						}
-					}
+				for (var i = postIndex + 1; i <= maxIndex; i++) {
+					if (typeof Conversation.posts[i] != "undefined") Conversation.posts[i - 1] = Conversation.posts[i];
+					else delete Conversation.posts[i - 1];
+				}
+				delete Conversation.posts[maxIndex];
+
+				// Draw the stream again so the posts on either side can join up.
+				if (Conversation.nav.stream) {
+					Conversation.nav.cancel();
+					Conversation.nav.shifts++;
+					if (postIndex < Conversation.startFrom) Conversation.startFrom--;
+					if (postIndex < Conversation.nav.end) Conversation.nav.end--;
+					Conversation.nav.reload();
+					return;
 				}
 
 				// Adjust startFrom if we're now past the end
-				if (Conversation.startFrom >= Conversation.postCount && Conversation.postCount > 0) {
-					Conversation.startFrom = Math.max(0, Conversation.postCount - eso.postsPerPage);
-					window.location.hash = Conversation.startFrom;
-				}
+				if (Conversation.startFrom >= Conversation.postCount && Conversation.postCount > 0)
+					Conversation.setStartFrom(Conversation.lastStart());
 
 				// Check if we need to fetch a post to fill a gap at the end of the current view
 				var maxPost = Math.min(Conversation.startFrom + eso.postsPerPage, Conversation.postCount);
@@ -2683,9 +3627,18 @@ quotePost: function(postId) {
 			var top = getScrollTop();
 			// Add the quote to the reply textarea.
 			Conversation.insertText(getById("reply-textarea"), "<blockquote><cite>" + this.result.member + "</cite> " + this.result.content + "</blockquote>\n");
-			// Scroll to the reply box if the user isn't holding down shift.
+			// Scroll to the reply box if the user isn't holding down shift. (With the side rail, it waits at the end
+			// until the last post has loaded: go there, unless they're holding down shift - then Last says it's waiting.)
 			window.scroll(0, top);
-			if (!Conversation.multiQuote) Conversation.scrollTo("reply");
+			var nav = Conversation.nav;
+			if (nav.stream && nav.end < Conversation.postCount) {
+				if (Conversation.multiQuote) nav.show();
+				else nav.moveTo(Conversation.postCount - 1, "reply", "landmark", function() {
+					var field = Conversation.editors["reply"] ? Conversation.editors["reply"].element : getById("reply-textarea");
+					if (field && field.focus) field.focus();
+				});
+			}
+			else if (!Conversation.multiQuote) Conversation.scrollTo("reply");
 		},
 		"post": "action=getPost&postId=" + postId
 	});

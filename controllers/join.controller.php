@@ -39,6 +39,8 @@ function init()
 	// Only respond to requests for verification emails if the forum sends email.
 	if (!empty($config["sendEmail"]) && isset($_GET["q2"])) {
 		
+		startSession();
+		
 		// If the user is requesting that we resend their verification email...
 		if ($_GET["q2"] == "sendVerification") {
 			$memberId = (int)@$_GET["q3"];

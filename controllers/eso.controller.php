@@ -293,6 +293,7 @@ function login($name = false, $password = false, $hash = false, $persist = true)
 			}
 			
 			// Assign the user data to a SESSION variable, and as a property of the eso class.
+			startSession();
 			$_SESSION["user"] = $this->user = $data;
 			$this->updateUserRoleFlags($data["account"]);
 			

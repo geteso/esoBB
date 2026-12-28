@@ -113,7 +113,13 @@ if (!session_id()) {
 		// Regular cookies (remember me) will still get SameSite via manual header setting
 		session_set_cookie_params($lifetime, $path, $domain, $secure, $httponly);
 	}
-	session_start();
+	if (isset($_COOKIE[session_name()]) or @$_SERVER["REQUEST_METHOD"] == "POST") session_start();
+	else {
+		$_SESSION = array();
+		header("Expires: Thu, 19 Nov 1981 08:52:00 GMT");
+		header("Cache-Control: no-store, no-cache, must-revalidate");
+		header("Pragma: no-cache");
+	}
 }
 
 $wipedLoginId = false;

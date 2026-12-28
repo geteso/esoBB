@@ -171,7 +171,39 @@ a.star0:active, a.star1:active {color:#e4b600}
 .pg .viewing div {background:#d7eef4; box-shadow:inset 0 1px 0 #fff, inset 0 -1px 0 #b6cbd0, 0 1px 3px 1px #ccc; border:1px solid #879ec4}
 .pg .viewing:hover div {background:#e9f3f2}
 .pg .viewing:active div {background:#abcbe3; box-shadow:none}
-.pg .unread {background:#ffc; color:#f71}
+.pg .unread {background:#ffc; color:#f71; border-left:1px dashed #efb45f}
+.pg .unread:hover {background:#fff2a6; text-decoration:none}
+.pg .back {background:#e9f0f8; color:#4a6898; border:1px dashed #8ea3c6; border-width:0 1px}
+.pg .back:hover {background:#dfe9f5; text-decoration:none}
+.pg.pages .page, .pg.pages .more {border:0; color:#000}
+.pg.pages li.middle > * + * {border-left:1px solid #ccc}
+.pg.pages a.page:hover {background:#fff; text-decoration:none}
+.pg.pages a.page:active {background:#ddd}
+.pg.pages .unreadPage {background:#ffc; color:#f71}
+.pg.pages a.unreadPage:hover {background:#fff2a6}
+.pg.pages .backPage {background:#e9f0f8; color:#4a6898}
+.pg.pages a.backPage:hover {background:#dfe9f5}
+.pg.pages li.middle > .current {background:#d7eef4; border:1px solid #879ec4; box-shadow:inset 0 1px 0 #fff, inset 0 -1px 0 #b6cbd0, 0 1px 3px 1px #ccc}
+.pg.pages li.middle > .current + * {border-left:0}
+.pg a.previous::before {background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 6 10'%3E%3Cpath fill='none' stroke='%23000' stroke-linecap='square' stroke-width='1.26' d='M4.8 1.2 1 5 4.8 8.8'/%3E%3C/svg%3E")}
+.pg a.next::after {background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 6 10'%3E%3Cpath fill='none' stroke='%23000' stroke-linecap='square' stroke-width='1.26' d='M1.2 1.2 5 5 1.2 8.8'/%3E%3C/svg%3E")}
+.pg a.first::before {background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath fill='none' stroke='%23000' stroke-linecap='square' stroke-width='1.26' d='M4.8 1.2 1 5 4.8 8.8M8.8 1.2 5 5 8.8 8.8'/%3E%3C/svg%3E")}
+.pg a.last::after {background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath fill='none' stroke='%23000' stroke-linecap='square' stroke-width='1.26' d='M1.2 1.2 5 5 1.2 8.8M5.2 1.2 9 5 5.2 8.8'/%3E%3C/svg%3E")}
+.pg a.previous::before, .pg a.first::before, .pg a.next::after, .pg a.last::after {-webkit-filter:drop-shadow(0 1px 0 #fff); filter:drop-shadow(0 1px 0 #fff)}
+/* The side rail: the bar on end, with its buttons stacked. */
+.pg.rail a.previous::before {background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath fill='none' stroke='%23000' stroke-linecap='square' stroke-width='1.26' d='M1.2 4.8 5 1 8.8 4.8'/%3E%3C/svg%3E")}
+.pg.rail a.next::after {background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath fill='none' stroke='%23000' stroke-linecap='square' stroke-width='1.26' d='M1.2 1.2 5 5 8.8 1.2'/%3E%3C/svg%3E")}
+.pg.rail a.first::before {background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath fill='none' stroke='%23000' stroke-linecap='square' stroke-width='1.26' d='M1.2 4.8 5 1 8.8 4.8M1.2 8.8 5 5 8.8 8.8'/%3E%3C/svg%3E")}
+.pg.rail a.last::after {background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath fill='none' stroke='%23000' stroke-linecap='square' stroke-width='1.26' d='M1.2 1.2 5 5 8.8 1.2M1.2 5.2 5 9 8.8 5.2'/%3E%3C/svg%3E")}
+.pg.rail li.middle {border-width:0 1px}
+.pg.rail li.top a, .pg.rail li.bottom a {background:#efefef; box-shadow:inset 0 1px 0 #fff, inset 0 -1px 0 #ddd; border:0; color:#000}
+.pg.rail li.top a:hover, .pg.rail li.bottom a:hover {background:#fff; text-decoration:none}
+.pg.rail li.top a:active, .pg.rail li.bottom a:active {background:#ddd; box-shadow:none}
+.pg.rail li.top a.disabled, .pg.rail li.bottom a.disabled {background:#efefef; box-shadow:inset 0 1px 0 #fff, inset 0 -1px 0 #ddd}
+.pg.rail li.top a + a, .pg.rail li.bottom a + a {border-top:1px solid #ccc}
+.pg.rail .back {border-width:1px 0}
+.pg.rail .unread {border:0; border-top:1px dashed #efb45f}
+.railTip {background:linear-gradient(#f7f7f7, #d8d9e1); border:1px solid #bbb; box-shadow:inset 0 1px 0 #eee, 0 1px 0 #fff; text-shadow:#fff 0 1px; color:#000}
 
 /* Conversation post */
 .p {border-style:solid; border-width:0; box-shadow:inset 0 -1px 0 rgba(0,0,0,0.1)}

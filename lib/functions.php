@@ -451,6 +451,7 @@ function redirect($return = false)
 {
 	global $config;
 	$args = func_get_args();
+	if (!empty($_SESSION["messages"])) startSession();
 	header("Location: " . sanitizeForHTTP($config["baseURL"] . call_user_func_array("makeLink", $args)));
 	flush(); // Opera sometimes displays a blank "redirection" page if this isn't here. :/
 	exit;
@@ -460,6 +461,7 @@ function redirect($return = false)
 function refresh()
 {
 	global $config;
+	if (!empty($_SESSION["messages"])) startSession();
 	header("Location: " . sanitizeForHTTP($config["baseURL"] . curLink()));
 	flush(); // Again, Opera sometimes displays a blank "redirection" page if this isn't here. :/
 	exit;
@@ -1019,10 +1021,19 @@ function verifyPassword($password, $hash, $salt, $config)
 	}
 }
 
+// Start a session if this request doesn't have one yet (see init.php), keeping what's been put in $_SESSION so far.
+function startSession()
+{
+	if (session_status() == PHP_SESSION_ACTIVE) return;
+	$data = $_SESSION;
+	session_start();
+	$_SESSION = $data;
+}
+
 // Regenerate the session token.
 function regenerateToken()
 {
-	session_regenerate_id(true);
+	if (session_status() == PHP_SESSION_ACTIVE) session_regenerate_id(true);
 	// Generate a cryptographically secure token using random_bytes (32 hex characters = 128 bits entropy)
 	$_SESSION["token"] = bin2hex(random_bytes(16));
 	$_SESSION["userAgent"] = md5($_SERVER["HTTP_USER_AGENT"]);

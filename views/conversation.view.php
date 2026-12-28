@@ -92,7 +92,43 @@ foreach($this->eso->labels as $k=>$v)echo "<span class='label $k'".(!in_array($k
 
 <?php $this->callHook("afterRenderHeader");?>
 
-<div id='cContent'>
+<?php
+// The member's "Display the scrollbar" setting. With a side rail ("left" or "right"), the posts load as the user scrolls,
+// and the bars are only there for browsers without JavaScript.
+$nav=$this->conversation["id"]?$this->eso->pageScroll():"bar";
+$rail=($nav=="left" or $nav=="right");
+?>
+<div id='cContent'<?php if($rail)echo " class='rail".ucfirst($nav)."'";?>>
+<?php
+if($rail):?>
+<script type='text/javascript'>document.getElementById("cContent").className+=" withRail<?php if($this->startFrom+$config["postsPerPage"]<$this->conversation["postCount"])echo " moreBelow";?>";if(document.getElementById("body"))document.getElementById("body").className+=" withRail";</script>
+<?php endif;?>
+
+<?php
+// The side rail: the same parts as the bar (Previous, First, a track with the handle and the unread area, Last, Next),
+if($rail):
+	$postCount=$this->conversation["postCount"];
+	$at=function($n)use($postCount){return $postCount>1?round(min(1,max(0,$n/($postCount-1))),4):0;};
+	$railLastRead=$this->eso->user?min($postCount,(int)$this->conversation["lastRead"]):$postCount;
+	$railPrevious=$this->startFrom<=0
+		?"<a class='previous disabled' title='{$language["Previous"]}'>{$language["Previous"]}</a>"
+		:"<a href='".makeLink($this->conversation["id"],$this->conversation["slug"],"?start=".max(0,$this->startFrom-$config["postsPerPage"]))."' class='previous' title='{$language["Previous"]}'>{$language["Previous"]}</a>";
+	$railNext=$this->startFrom+$config["postsPerPage"]>=$postCount
+		?"<a class='next disabled' title='{$language["Next"]}'>{$language["Next"]}</a>"
+		:"<a href='".makeLink($this->conversation["id"],$this->conversation["slug"],"?start=".min($postCount,$this->startFrom+$config["postsPerPage"]))."' class='next' title='{$language["Next"]}'>{$language["Next"]}</a>";
+?>
+<div id='cRail'>
+<ul class='pg rail'>
+<li class='top'><?php echo $railPrevious;?><a href='<?php echo makeLink($this->conversation["id"],$this->conversation["slug"]);?>' class='first' title='<?php echo $language["First"];?>'><?php echo $language["First"];?></a></li>
+<li class='middle'>
+<a href='<?php echo makeLink($this->conversation["id"],$this->conversation["slug"],"?start=unread");?>' class='unread' style='top:calc((100% - 90px) * <?php echo $at($railLastRead);?> + 45px)<?php if($railLastRead>=$postCount)echo "; display:none";?>'><?php echo $language["unread"];?></a>
+<div class='viewing' style='top:calc((100% - 90px) * <?php echo $at($this->startFrom);?>)'><div><?php printf($language["viewingPost"],"<span class='pgFrom'>".($this->startFrom+1)."</span>","<span class='pgCount'>$postCount</span>");?></div></div>
+</li>
+<li class='bottom'><a href='<?php echo makeLink($this->conversation["id"],$this->conversation["slug"],"?start=last");?>' class='last' title='<?php echo $language["Last"];?>'><?php echo $language["Last"];?></a><?php echo $railNext;?></li>
+</ul>
+</div>
+<div id='cMain'>
+<?php endif;?>
 
 <div id='cBody'<?php if(empty($this->conversation["posts"]))echo " style='display:none'";?>>
 
@@ -124,13 +160,13 @@ if($this->conversation["postCount"]>0){
 
 // Generate the buttons.
 $previousButton=$this->startFrom<=0
-	?"<a class='previous disabled'>{$language["Previous"]}</a>"
-	:"<a href='".makeLink($this->conversation["id"], $this->conversation["slug"],"?start=".max(0,$this->startFrom-$config["postsPerPage"]))."' class='previous'>{$language["Previous"]}</a>";
-$firstButton="<a href='".makeLink($this->conversation["id"], $this->conversation["slug"])."' class='first'>{$language["First"]}</a>";
-$lastButton="<a href='".makeLink($this->conversation["id"], $this->conversation["slug"],"?start=last")."' class='last'>{$language["Last"]}</a>";
+	?"<a class='previous disabled' title='{$language["Previous"]}'>{$language["Previous"]}</a>"
+	:"<a href='".makeLink($this->conversation["id"], $this->conversation["slug"],"?start=".max(0,$this->startFrom-$config["postsPerPage"]))."' class='previous' title='{$language["Previous"]}'>{$language["Previous"]}</a>";
+$firstButton="<a href='".makeLink($this->conversation["id"], $this->conversation["slug"])."' class='first' title='{$language["First"]}'>{$language["First"]}</a>";
+$lastButton="<a href='".makeLink($this->conversation["id"], $this->conversation["slug"],"?start=last")."' class='last' title='{$language["Last"]}'>{$language["Last"]}</a>";
 $nextButton=$this->startFrom+min($config["postsPerPage"],$this->conversation["postCount"]-$this->startFrom)>=$this->conversation["postCount"]
-	?"<a class='next disabled'>{$language["Next"]}</a>"
-	:"<a href='".makeLink($this->conversation["id"], $this->conversation["slug"],"?start=".min($this->conversation["postCount"],$this->startFrom+$config["postsPerPage"]))."' class='next'>{$language["Next"]}</a>";
+	?"<a class='next disabled' title='{$language["Next"]}'>{$language["Next"]}</a>"
+	:"<a href='".makeLink($this->conversation["id"], $this->conversation["slug"],"?start=".min($this->conversation["postCount"],$this->startFrom+$config["postsPerPage"]))."' class='next' title='{$language["Next"]}'>{$language["Next"]}</a>";
 
 // Generate the viewing text: "11-30 of 41 posts".
 $viewing=sprintf($language["viewingPosts"],"<span class='pgFrom'>".($this->startFrom+1)."</span>","<span class='pgTo'>".($this->startFrom+min($config["postsPerPage"],$this->conversation["postCount"]-$this->startFrom))."</span>","<span class='pgCount'>{$this->conversation["postCount"]}</span>");
@@ -145,9 +181,33 @@ $paginationHtml="<ul id='pagination' class='pg'>
 <li class='right'>$lastButton $nextButton</li>
 </ul>";
 
-// Output the first pagination bar.
+if($nav=="pages"){
+	$perPage=$config["postsPerPage"];
+	$pageCount=max(1,ceil($this->conversation["postCount"]/$perPage));
+	$currentPage=floor($this->startFrom/$perPage)+1;
+	$readTo=($this->eso->user and $this->conversation["id"])?min($this->conversation["postCount"],$this->conversation["lastRead"]):$this->conversation["postCount"];
+	$firstUnreadPage=$readTo<$this->conversation["postCount"]?floor($readTo/$perPage)+1:$pageCount+1;
+	$from=max(1,min($currentPage-3,$pageCount-6));
+	$to=min($pageCount,$from+6);
+	$pageButtons=$from>1?"<span class='more'>&hellip;</span>":"";
+	for($p=$from;$p<=$to;$p++){
+		$class="page".($p>=$firstUnreadPage?" unreadPage":"");
+		$title=sprintf(strip_tags($language["viewingPosts"]),($p-1)*$perPage+1,min($p*$perPage,$this->conversation["postCount"]),$this->conversation["postCount"]);
+		$pageButtons.=$p==$currentPage
+			?"<span class='$class current' title='$title'>$p</span>"
+			:"<a href='".makeLink($this->conversation["id"],$this->conversation["slug"],$p>1?"?start=".(($p-1)*$perPage):"")."' class='$class' title='$title'>$p</a>";
+	}
+	if($to<$pageCount)$pageButtons.="<span class='more'>&hellip;</span>";
+	$paginationHtml="<ul id='pagination' class='pg pages'>
+<li class='left'>$previousButton $firstButton</li>
+<li class='middle'>$pageButtons</li>
+<li class='right'>$lastButton $nextButton</li>
+</ul>";
+}
+
+// Output the first pagination bar. (With the side rail, only for browsers without JavaScript.)
 $this->callHook("beforeRenderPagination",array(&$paginationHtml));
-echo $paginationHtml;
+echo $rail?"<noscript>$paginationHtml</noscript>":$paginationHtml;
 ?>
 
 <div id='cPosts'>
@@ -299,12 +359,18 @@ endif;
 
 <?php
 // Output the second pagination bar.
-echo str_replace("id='pagination'","id='paginationBottom'",$paginationHtml);
+$paginationBottom=str_replace("id='pagination'","id='paginationBottom'",$paginationHtml);
+echo $rail?"<noscript>$paginationBottom</noscript>":$paginationBottom;
 ?>
 
 </div>
 
 <?php
+// With the side rail, the reply area waits until the last post has loaded (see above).
+if($rail):?>
+<div id='cReplyArea'>
+<?php endif;
+
 // If the user can't reply, inform them with an error message.
 if(($error=$this->canReply())!==true):
 echo $this->eso->htmlMessage($error);
@@ -338,6 +404,9 @@ echo $this->eso->skin->button(array("id"=>"saveDraft","name"=>"saveDraft","class
 <?php if($this->eso->user["avatarAlignment"]!="none"):?><div class='avatar'><img src='<?php echo $this->eso->getAvatar($this->eso->user["memberId"],$this->eso->user["avatarFormat"],$this->eso->user["avatarAlignment"]=="left"?"l":"r");?>' alt=''/></div><?php endif;?><div class='clear'></div>
 </div>
 
+<?php endif;?>
+<?php if($rail):?></div><?php // #cReplyArea ?>
+</div><?php // #cMain ?>
 <?php endif;?>
 </div>
 

@@ -169,7 +169,32 @@ tr.starred td {background:#d7e3f4; border-color:#5f8dd3; border-top:1px solid #5
 .pg .viewing div {background:#c2dbff; border:1px solid #62a0dc}
 .pg .viewing:hover div {border-color:#0e5395}
 .pg .viewing:active div {background:#62a0dc}
-.pg .unread {background:#ffc; color:#f71}
+.pg .unread {background:#ffc; color:#f71; border-left:1px dashed #efb45f}
+.pg .unread:hover {background:#fff2a6; text-decoration:none}
+.pg .back {background:#e9f1fd; color:#2d68a8; border:1px dashed #86b2e3; border-width:0 1px}
+.pg .back:hover {background:#dce9fb; text-decoration:none}
+.pg.pages .page, .pg.pages .more {border:0}
+.pg.pages li.middle > * + * {border-left:1px solid #ddd}
+.pg.pages a.page:hover {background:#f2f7ff; text-decoration:none}
+.pg.pages .unreadPage {background:#ffc; color:#f71}
+.pg.pages a.unreadPage:hover {background:#fff2a6}
+.pg.pages .backPage {background:#e9f1fd; color:#2d68a8}
+.pg.pages a.backPage:hover {background:#dce9fb}
+.pg.pages li.middle > .current {background:#c2dbff; border:1px solid #62a0dc; color:#000}
+.pg.pages li.middle > .current + * {border-left:0}
+.pg a.previous::before {background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 6 10'%3E%3Cpath fill='none' stroke='%23003483' stroke-linecap='square' stroke-width='1.26' d='M4.8 1.2 1 5 4.8 8.8'/%3E%3C/svg%3E")}
+.pg a.next::after {background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 6 10'%3E%3Cpath fill='none' stroke='%23003483' stroke-linecap='square' stroke-width='1.26' d='M1.2 1.2 5 5 1.2 8.8'/%3E%3C/svg%3E")}
+.pg a.first::before {background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath fill='none' stroke='%23003483' stroke-linecap='square' stroke-width='1.26' d='M4.8 1.2 1 5 4.8 8.8M8.8 1.2 5 5 8.8 8.8'/%3E%3C/svg%3E")}
+.pg a.last::after {background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath fill='none' stroke='%23003483' stroke-linecap='square' stroke-width='1.26' d='M1.2 1.2 5 5 1.2 8.8M5.2 1.2 9 5 5.2 8.8'/%3E%3C/svg%3E")}
+/* The side rail: the bar on end. */
+.pg.rail a.previous::before {background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath fill='none' stroke='%23003483' stroke-linecap='square' stroke-width='1.26' d='M1.2 4.8 5 1 8.8 4.8'/%3E%3C/svg%3E")}
+.pg.rail a.next::after {background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath fill='none' stroke='%23003483' stroke-linecap='square' stroke-width='1.26' d='M1.2 1.2 5 5 8.8 1.2'/%3E%3C/svg%3E")}
+.pg.rail a.first::before {background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath fill='none' stroke='%23003483' stroke-linecap='square' stroke-width='1.26' d='M1.2 4.8 5 1 8.8 4.8M1.2 8.8 5 5 8.8 8.8'/%3E%3C/svg%3E")}
+.pg.rail a.last::after {background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath fill='none' stroke='%23003483' stroke-linecap='square' stroke-width='1.26' d='M1.2 1.2 5 5 8.8 1.2M1.2 5.2 5 9 8.8 5.2'/%3E%3C/svg%3E")}
+.pg.rail li.middle {border-width:0 1px}
+.pg.rail .back {border-width:1px 0}
+.pg.rail .unread {border:0; border-top:1px dashed #efb45f}
+.railTip {background:linear-gradient(#f7f7f7, #aeaeae); border:1px solid #4e4e4e; box-shadow:0 1px 0 #ccc; text-shadow:#ececec 0 1px; color:#000}
 
 /* Conversation post */
 .p {border-style:solid; border-width:0}

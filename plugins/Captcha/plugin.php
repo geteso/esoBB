@@ -75,6 +75,7 @@ function enable()
 function initCaptchaForm(&$join)
 {
 	global $language;
+	startSession();
 	$join->addFieldset("areYouHuman", $language["Are you human"], 900);
 	$join->addToForm("areYouHuman", array(
 		"id" => "captcha",
