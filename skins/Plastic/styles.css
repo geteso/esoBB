@@ -102,6 +102,9 @@ img.avatar, div.avatar img {-webkit-filter:drop-shadow(0 1px 0 rgba(255,255,255,
 .msg .close:hover {background:#fff; color:#000; text-decoration:none}
 .msg .close:active {background:#aaa}
 .msg {background:#ddd; text-shadow:rgba(255,255,255,0.5) 0 1px; box-shadow:inset 0 -1px 0 rgba(0, 0, 0, 0.2)}
+.msg a.external::after {-webkit-filter:drop-shadow(0 1px 0 rgba(255,255,255,0.5)); filter:drop-shadow(0 1px 0 rgba(255,255,255,0.5))}
+.msg a.external:hover:after {-webkit-filter:saturate(0) drop-shadow(0 1px 0 rgba(255,255,255,0.5)); filter:saturate(0) drop-shadow(0 1px 0 rgba(255,255,255,0.5))}
+.msg a.external:active:after {-webkit-filter:saturate(0) contrast(25%) drop-shadow(0 1px 0 rgba(255,255,255,0.5)); filter:saturate(0) contrast(25%) drop-shadow(0 1px 0 rgba(255,255,255,0.5))}
 .info {background:linear-gradient(to bottom, #fde5a5, #fad163)}
 .success {background:#cf0}
 .warning {background:linear-gradient(to bottom, #e36c63, #c00); color:#fff; text-shadow:rgba(0,0,0,0.3) 0 -1px; box-shadow:inset 0 -1px 0 rgba(0, 0, 0, 0.3)}

@@ -55,9 +55,14 @@ function init()
 	$this->callHook("init");
 	
 	// Work out the current section. Use the first section (Dashboard) by default.
+	if (!$this->eso->user["admin"]) {
+		foreach (array_diff(array_keys($this->sections), $this->defaultSections) as $id)
+			if (empty($this->sections[$id]["moderators"])) unset($this->sections[$id]);
+	}
+	
  	$this->section = defined("AJAX_REQUEST") ? @$_GET["section"] : @$_GET["q2"];
-	reset($this->sections);
-	if (!array_key_exists($this->section, $this->sections)) $this->section = key($this->sections);
+	if (!array_key_exists($this->section, $this->sections)) $this->section = "dashboard";
+	$this->title = $this->sections[$this->section]["title"];
 	
 	// Call the current section's initilization function.
 	return call_user_func_array($this->sections[$this->section]["initFunction"], array(&$this));
@@ -378,9 +383,9 @@ function writeSettingsConfig($newConfigElements)
 	$config = array_merge($config, $newConfigElements);
 }
 
-function addSection($id, $title, $initFunction, $ajaxFunction = false, $position = false)
+function addSection($id, $title, $initFunction, $ajaxFunction = false, $position = false, $moderators = false)
 {
-	addToArrayString($this->sections, $id, array("title" => $title, "initFunction" => $initFunction, "ajaxFunction" => $ajaxFunction), $position);
+	addToArrayString($this->sections, $id, array("title" => $title, "initFunction" => $initFunction, "ajaxFunction" => $ajaxFunction, "moderators" => $moderators), $position);
 }
 
 function languagesInit()
