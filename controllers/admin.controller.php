@@ -215,7 +215,7 @@ function changeLogo()
 	$allowedTypes = array("image/jpeg", "image/png", "image/gif", "image/pjpeg", "image/x-png", "image/webp");
 	
 	// This is where the forum logo will be saved, suffixed with an extension (eg. .jpg).
-	$logoFile = "config/logo";
+	$logoFile = PATH_CONFIG."/logo";
 	$file = false;
 	$tempFile = false;
 	
@@ -250,7 +250,7 @@ function changeLogo()
 			if (empty($config["forumLogo"])) return true;
 			
 			// Delete the logo file.
-			if (file_exists($config["forumLogo"])) @unlink($config["forumLogo"]);
+			if (!empty($config["forumLogo"])) @unlink(PATH_INSTANCE . "/" . $config["forumLogo"]);
 			
 			$config["forumLogo"] = "";
 			$this->writeSettingsConfig(array("forumLogo" => ""));
@@ -260,7 +260,7 @@ function changeLogo()
 	}
 	
 	// Delete existing logo if it exists.
-	if (file_exists($config["forumLogo"])) @unlink($config["forumLogo"]);
+	if (!empty($config["forumLogo"])) @unlink(PATH_INSTANCE . "/" . $config["forumLogo"]);
 	
 	// Use uploader to save the image with max height constraint.
 	$options = array(
@@ -281,7 +281,7 @@ function changeLogo()
 	if ($tempFile) @unlink($file);
 	
 	// Update config with the new logo path.
-	$config["forumLogo"] = $result["path"];
+	$config["forumLogo"] = "config/" . basename($result["path"]);
 	$this->writeSettingsConfig(array("forumLogo" => $config["forumLogo"]));
 	
 	return true;
@@ -296,7 +296,7 @@ function changeIcon()
 	$allowedTypes = array("image/jpeg", "image/png", "image/gif", "image/pjpeg", "image/x-png", "image/webp");
 	
 	// This is where the forum icon will be saved, suffixed with an extension (eg. .jpg).
-	$iconFile = "config/icon";
+	$iconFile = PATH_CONFIG."/icon";
 	$file = false;
 	$tempFile = false;
 	
@@ -331,7 +331,7 @@ function changeIcon()
 			if (empty($config["forumIcon"])) return true;
 			
 			// Delete the icon file.
-			if (file_exists($config["forumIcon"])) @unlink($config["forumIcon"]);
+			if (!empty($config["forumIcon"])) @unlink(PATH_INSTANCE . "/" . $config["forumIcon"]);
 			
 			$config["forumIcon"] = "";
 			$this->writeSettingsConfig(array("forumIcon" => ""));
@@ -341,7 +341,7 @@ function changeIcon()
 	}
 	
 	// Delete existing icon if it exists.
-	if (file_exists($config["forumIcon"])) @unlink($config["forumIcon"]);
+	if (!empty($config["forumIcon"])) @unlink(PATH_INSTANCE . "/" . $config["forumIcon"]);
 	
 	// Use uploader to save the image with exact dimensions (256x256).
 	$options = array(
@@ -363,7 +363,7 @@ function changeIcon()
 	if ($tempFile) @unlink($file);
 	
 	// Update config with the new icon path.
-	$config["forumIcon"] = $result["path"];
+	$config["forumIcon"] = "config/" . basename($result["path"]);
 	$this->writeSettingsConfig(array("forumIcon" => $config["forumIcon"]));
 	
 	return true;
@@ -371,8 +371,8 @@ function changeIcon()
 
 function writeSettingsConfig($newConfigElements)
 {
-	include "config/config.php";
-	writeConfigFile("config/config.php", '$config', array_merge($config, $newConfigElements));
+	include PATH_CONFIG."/config.php";
+	writeConfigFile(PATH_CONFIG."/config.php", '$config', array_merge($config, $newConfigElements));
 	global $config;
 	$config = array_merge($config, $newConfigElements);
 }
@@ -601,7 +601,7 @@ function pluginsInit(&$adminController)
 		$uninstall = new ReflectionMethod($plugin["plugin"], "uninstall");
 		$this->plugins[$id]["dir"] = $dir;
 		$this->plugins[$id]["deletable"] = !$plugin["loaded"] && !empty($config["uploadPackages"]) && !is_link("plugins/$dir") && !isset($required[$dir]);
-		$this->plugins[$id]["deleteSettings"] = file_exists("config/" . sanitizeFileName($id) . ".php");
+		$this->plugins[$id]["deleteSettings"] = file_exists(PATH_CONFIG . "/" . sanitizeFileName($id) . ".php");
 		$this->plugins[$id]["deleteData"] = isset($versions[$id]) && $uninstall->getDeclaringClass()->getName() != "Plugin";
 	}
 
@@ -639,7 +639,7 @@ function deletePlugin($id, $deleteData = false)
 	$deleteData = $deleteData && $plugin["deleteData"];
 
 	// Make sure everything can be deleted before deleting anything.
-	foreach (array($dir => canDeleteDir($dir), "config/" => !($deleteSettings || $deleteData) || is_writable("config")) as $path => $ok) {
+	foreach (array($dir => canDeleteDir($dir), "config/" => !($deleteSettings || $deleteData) || is_writable(PATH_CONFIG)) as $path => $ok) {
 		if (!$ok) {
 			$this->eso->message("notWritable", false, $path);
 			return false;
@@ -653,9 +653,9 @@ function deletePlugin($id, $deleteData = false)
 			return false;
 		}
 		unset($versions[$id]);
-		writeConfigFile("config/versions.php", '$versions', $versions);
+		writeConfigFile(PATH_CONFIG."/versions.php", '$versions', $versions);
 	}
-	if ($deleteSettings) @unlink("config/" . sanitizeFileName($id) . ".php");
+	if ($deleteSettings) @unlink(PATH_CONFIG . "/" . sanitizeFileName($id) . ".php");
 
 	// Delete the files.
 	if (!deleteDir($dir)) {
@@ -691,7 +691,7 @@ function togglePlugin($plugin)
 	}
 	
 	// Write the config/plugins.php file.
-	if (!writeConfigFile("config/plugins.php", '$config["loadedPlugins"]', array_values((array)$config["loadedPlugins"]))) {
+	if (!writeConfigFile(PATH_CONFIG."/plugins.php", '$config["loadedPlugins"]', array_values((array)$config["loadedPlugins"]))) {
 		$this->eso->message("notWritable", false, "config/plugins.php");
 		return false;
 	}
@@ -1087,7 +1087,7 @@ function changeSkin($skin)
 	if (!array_key_exists($skin, $this->skins)) return false;
 	
 	// Write the skin configuration file...
-	writeConfigFile("config/skin.php", '$config["skin"]', $skin);
+	writeConfigFile(PATH_CONFIG."/skin.php", '$config["skin"]', $skin);
 	
 	// ...and reload the page! All done!
 	redirect("admin", "skins");

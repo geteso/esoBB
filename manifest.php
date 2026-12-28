@@ -24,23 +24,25 @@ define("IN_ESO", 1);
  */
 
 // Include our config files.
-require "config.default.php";
-@include "config/config.php";
-@include "config/skin.php";
+require "lib/paths.php";
+require PATH_ROOT."/config.default.php";
+@include PATH_CONFIG."/config.php";
+@include PATH_CONFIG."/skin.php";
 if (!isset($config)) exit;
 // Combine config.default.php and config/config.php into $config.  The latter will override the former.
 $config = array_merge($defaultConfig, $config);
 
-require "lib/functions.php";
-require "lib/classes.php";
+require PATH_LIBRARY."/functions.php";
+require PATH_LIBRARY."/classes.php";
 
 if (!$config["forumIcon"]) $icon = "skins/{$config["skin"]}/icon.png";
 else $icon = "{$config["forumIcon"]}";
 
 // If site.webmanifest is recent then we'll just use the cached version.
 // Otherwise, we'll regenerate the manifest.
-if (!file_exists("site.webmanifest") or filemtime("site.webmanifest") < time() - $config["manifestCacheTime"] - 200) {
-		writeFile("site.webmanifest",
+$manifestFile = PATH_INSTANCE."/site.webmanifest";
+if (!file_exists($manifestFile) or filemtime($manifestFile) < time() - $config["manifestCacheTime"] - 200) {
+		writeFile($manifestFile,
 		"{
 		\"name\": \"{$config["forumTitle"]}\",
 		\"description\": \"{$config["forumDescription"]}\",
@@ -56,8 +58,8 @@ if (!file_exists("site.webmanifest") or filemtime("site.webmanifest") < time() -
 }
 
 header("Content-type: application/manifest+json");
-$handle = fopen("site.webmanifest", "r");
-echo fread($handle, filesize("site.webmanifest"));
+$handle = fopen($manifestFile, "r");
+echo fread($handle, filesize($manifestFile));
 fclose($handle);
 
 ?>

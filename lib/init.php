@@ -36,15 +36,7 @@ error_reporting(E_ERROR | E_PARSE | E_CORE_ERROR | E_COMPILE_ERROR | E_USER_ERRO
 if (ini_get("date.timezone") == "") date_default_timezone_set("GMT");
 
 // Define directory constants.
-if (!defined("PATH_ROOT")) define("PATH_ROOT", realpath(__DIR__ . "/.."));
-if (!defined("PATH_CONFIG")) define("PATH_CONFIG", PATH_ROOT."/config");
-if (!defined("PATH_CONTROLLERS")) define("PATH_CONTROLLERS", PATH_ROOT."/controllers");
-if (!defined("PATH_LANGUAGES")) define("PATH_LANGUAGES", PATH_ROOT."/languages");
-if (!defined("PATH_LIBRARY")) define("PATH_LIBRARY", PATH_ROOT."/lib");
-if (!defined("PATH_PLUGINS")) define("PATH_PLUGINS", PATH_ROOT."/plugins");
-if (!defined("PATH_SKINS")) define("PATH_SKINS", PATH_ROOT."/skins");
-if (!defined("PATH_UPLOADS")) define("PATH_UPLOADS", PATH_ROOT."/uploads");
-if (!defined("PATH_VIEWS")) define("PATH_VIEWS", PATH_ROOT."/views");
+require __DIR__."/paths.php";
 
 // Include our config files.
 require PATH_ROOT."/config.default.php";
@@ -56,6 +48,8 @@ if (!isset($config)) {
 }
 // Combine config.default.php and config/config.php into $config (the latter will overwrite the former.)
 $config = array_merge($defaultConfig, $config);
+// Packages are installed into the code, which other forums might be sharing.
+if (INSTANCE_MODE) $config["uploadPackages"] = false;
 
 // Compare the hardcoded version of eso (ESO_VERSION) to the installed one ($versions["eso"]).
 // If they're out-of-date, redirect to the upgrader.
@@ -84,7 +78,7 @@ require PATH_LIBRARY."/formatter.php";
 require PATH_LIBRARY."/uploader.php";
 
 // Define the session save path.
-session_save_path(PATH_ROOT."/sessions");
+session_save_path(PATH_SESSIONS);
 ini_set('session.gc_probability', 1);
 ini_set('session.gc_maxlifetime', $config["sessionExpire"]);
 
@@ -183,7 +177,7 @@ if (file_exists("languages/$eso->language.php")) include "languages/$eso->langua
 if (empty($language)) $eso->fatalError("We can't find a language file to use. Please make sure <code>languages/$eso->language.php</code> exists or change the default language by adding <code>\"language\" => \"YourLanguage\",</code> to <code>config/config.php</code>.", "language");
 
 // Include the skin file.
-require "config/skin.php";
+require PATH_CONFIG."/skin.php";
 if (file_exists("skins/{$config["skin"]}/skin.php")) include_once "skins/{$config["skin"]}/skin.php";
 if (class_exists($config["skin"])) {
 	$eso->skin = new $config["skin"];
@@ -194,7 +188,7 @@ if (class_exists($config["skin"])) {
 if (empty($eso->skin)) $eso->fatalError("We can't find a skin file to use. Please make sure <code>skins/{$config["skin"]}/skin.php</code> exists or change the default skin in <code>config/skin.php</code>.", "skin");
 
 // Load plugins, which will hook on to controllers.
-require "config/plugins.php";
+require PATH_CONFIG."/plugins.php";
 foreach ($config["loadedPlugins"] as $v) {
 	$v = sanitizeFileName($v);
 	if (file_exists("plugins/$v/plugin.php")) include_once "plugins/$v/plugin.php";

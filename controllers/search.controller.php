@@ -170,7 +170,7 @@ function init()
 		
 		// Get the most common tags from the tags table and assign them a text-size class based upon their frequency.
 		// Cache the result in one file for the whole forum.
-		$tagCacheKey = PATH_ROOT . "/sessions/tagCloud_" . $config["tablePrefix"] . ".json";
+		$tagCacheKey = PATH_SESSIONS . "/tagCloud_" . $config["tablePrefix"] . ".json";
 		$tagCacheTime = @filemtime($tagCacheKey);
 		$cachedRows = $tagCacheTime ? json_decode((string)@file_get_contents($tagCacheKey), true) : null;
 		if (!is_array($cachedRows) || time() - $tagCacheTime > $config["tagCloudCacheExpire"]) {

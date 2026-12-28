@@ -22,6 +22,7 @@
  * Captcha image: generates a captcha image.
  * Exciting...
  */
+define("IN_ESO", 1);
 
 // Set headers to prevent caching.
 header("Cache-Control: no-cache, must-revalidate");
@@ -29,17 +30,16 @@ header("Expires: Sat, 26 Jul 1997 05:00:00 GMT");
 header("Content-type: image/jpeg");
 
 // Include the captcha configuration.
-require "../../config/config.php";
-if (file_exists("../../config/Captcha.php")) include "../../config/Captcha.php";
+require "../../lib/paths.php";
+require PATH_CONFIG."/config.php";
+if (file_exists(PATH_CONFIG."/Captcha.php")) include PATH_CONFIG."/Captcha.php";
 $numberOfCharacters = !empty($config["Captcha"]["numberOfCharacters"]) ? $config["Captcha"]["numberOfCharacters"] : 3;
 
 // Set the session save path.
-$rootPath = realpath(dirname(dirname(dirname(__FILE__))));
-$sessionsPath = $rootPath . "/sessions";
-if (!is_dir($sessionsPath)) {
-	@mkdir($sessionsPath, 0755, true);
+if (!is_dir(PATH_SESSIONS)) {
+	@mkdir(PATH_SESSIONS, 0755, true);
 }
-session_save_path($sessionsPath);
+session_save_path(PATH_SESSIONS);
 ini_set('session.gc_probability', 0);
 
 // Start a session if one does not already exist.

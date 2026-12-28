@@ -840,10 +840,10 @@ function deleteDir($dir)
 	return false;
 }
 
-// Attempt to rename and then delete the install directory.
+// Attempt to rename and then delete the install directory (unless other forums might be sharing it).
 function removeInstall()
 {
-	deleteDir(PATH_ROOT."/install");
+	if (!INSTANCE_MODE) deleteDir(PATH_ROOT."/install");
 }
 
 // Validate a remote URL to prevent SSRF attacks.

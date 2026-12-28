@@ -71,8 +71,8 @@ if ($this->eso->user["memberId"] == $config["rootAdmin"]): ?>
 <li><label class='checkbox'><?php echo $language["httpsSetting"]; ?><br/><small><?php echo $language["httpsInfo"]; ?></small></label>
 <input type='checkbox' class='checkbox' name='https' value='1'<?php echo !empty($config["https"]) ? " checked='checked'" : ""; ?>/></li>
 
-<li><label class='checkbox'><?php echo $language["uploadPackages"]; ?><br/><small><?php echo $language["uploadPackagesInfo"]; ?></small></label>
-<input type='checkbox' class='checkbox' name='uploadPackages' value='1'<?php echo !empty($config["uploadPackages"]) ? " checked='checked'" : ""; ?>/></li>
+<?php if (!INSTANCE_MODE): ?><li><label class='checkbox'><?php echo $language["uploadPackages"]; ?><br/><small><?php echo $language["uploadPackagesInfo"]; ?></small></label>
+<input type='checkbox' class='checkbox' name='uploadPackages' value='1'<?php echo !empty($config["uploadPackages"]) ? " checked='checked'" : ""; ?>/></li><?php endif; ?>
 
 <hr/>
 

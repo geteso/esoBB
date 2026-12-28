@@ -131,7 +131,7 @@ function init()
 	if (isset($_GET["star"]) and $this->validateToken(@$_GET["token"])) $this->star($_GET["star"]);
 	
 	// If config/custom.css contains something, add it to be included in the page.
-	if (filesize("config/custom.css") > 0) $this->addCSS("config/custom.css");
+	if (filesize(PATH_CONFIG."/custom.css") > 0) $this->addCSS("config/custom.css");
 
 	// Only do the following for non-ajax requests.
 	if (!defined("AJAX_REQUEST")) {
@@ -586,7 +586,7 @@ function checkForUpdates()
 	
 	// Get the latest version from geteso.org.
 	$lastUpdateCheck = null;
-	if (file_exists("config/lastUpdateCheck.php")) include "config/lastUpdateCheck.php";
+	if (file_exists(PATH_CONFIG."/lastUpdateCheck.php")) include PATH_CONFIG."/lastUpdateCheck.php";
 	if (is_array($lastUpdateCheck) and time() - $lastUpdateCheck["time"] < $config["updateCheckInterval"]) $latestVersion = $lastUpdateCheck["version"];
 	else {
 		$latestVersion = false;
@@ -598,7 +598,7 @@ function checkForUpdates()
 			if (!preg_match("/^[0-9A-Za-z.-]+$/", $latestVersion)) $latestVersion = false;
 		}
 		
-		writeConfigFile("config/lastUpdateCheck.php", '$lastUpdateCheck', array("time" => time(), "version" => $latestVersion));
+		writeConfigFile(PATH_CONFIG."/lastUpdateCheck.php", '$lastUpdateCheck', array("time" => time(), "version" => $latestVersion));
 	}
 	if (!$latestVersion) return false;
 	
@@ -850,14 +850,14 @@ function getAvatar($memberId, $avatarFormat, $type = false)
 	if ($return = $this->callHook("getAvatar", array($memberId, $avatarFormat, $type))) return $return;
 	
 	// If this is a full-sized gif avatar, we need to render it via g.php for security purposes.
-	if ($avatarFormat == "gif" and $type != "thumb" and file_exists("avatars/$memberId.gif")) {
+	if ($avatarFormat == "gif" and $type != "thumb" and file_exists(PATH_INSTANCE."/avatars/$memberId.gif")) {
 	 	return "avatars/g.php?id=$memberId";
 	}
 	
 	// Otherwise, construct the avatar path from the provided information.
 	elseif ($avatarFormat) {
 		$file = "avatars/$memberId" . ($type == "thumb" ? "_thumb" : "") . ".$avatarFormat";
-		if (file_exists($file)) return $file;
+		if (file_exists(PATH_INSTANCE . "/" . $file)) return $file;
 	}
 	
 	// If the user doesn't have an avatar, return the default one.

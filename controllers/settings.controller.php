@@ -421,7 +421,7 @@ function changeAvatar()
 	$allowedTypes = array("image/jpeg", "image/png", "image/gif", "image/pjpeg", "image/x-png", "image/webp");
 	
 	// This is where the user's avatar will be saved, suffixed with _thumb and an extension (eg. .jpg).
-	$avatarFile = "avatars/{$this->eso->user["memberId"]}";
+	$avatarFile = PATH_INSTANCE."/avatars/{$this->eso->user["memberId"]}";
 	$file = false;
 	$tempFile = false;
 	

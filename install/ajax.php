@@ -27,17 +27,16 @@ define("IN_ESO", 1);
 error_reporting(E_ERROR | E_PARSE | E_CORE_ERROR | E_COMPILE_ERROR | E_USER_ERROR | E_RECOVERABLE_ERROR);
 
 // Define directory constants.
-if (!defined("PATH_ROOT")) define("PATH_ROOT", realpath(__DIR__ . "/.."));
-if (!defined("PATH_LIBRARY")) define("PATH_LIBRARY", PATH_ROOT."/lib");
+require "../lib/paths.php";
 
 // If the forum is already installed, the installer has nothing to do.
-if (file_exists(PATH_ROOT."/config/config.php") or file_exists(PATH_ROOT."/config/lock.php")) exit;
+if (file_exists(PATH_CONFIG."/config.php") or file_exists(PATH_CONFIG."/lock.php")) exit;
 
 // Require essential files.
 require PATH_LIBRARY."/functions.php";
 
 // Define the session save path.
-session_save_path(PATH_ROOT."/sessions");
+session_save_path(PATH_SESSIONS);
 ini_set('session.gc_probability', 1);
 
 // Start a session if one does not already exist.

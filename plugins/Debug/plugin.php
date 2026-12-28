@@ -102,7 +102,7 @@ function saveSettings()
 {
 	global $config;
 	$config["Debug"]["showToNonAdmins"] = (bool)@$_POST["Debug"]["showToNonAdmins"];
-	writeConfigFile("config/Debug.php", '$config["Debug"]', $config["Debug"]);
+	writeConfigFile(PATH_CONFIG."/Debug.php", '$config["Debug"]', $config["Debug"]);
 	$this->eso->message("changesSaved");
 }
 

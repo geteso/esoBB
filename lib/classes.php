@@ -92,9 +92,9 @@ function __construct()
 {
 	if (!empty($this->defaultConfig)) {
 		global $config;
-		$filename = sanitizeFileName($this->id);
-		if (!file_exists("config/$filename.php")) writeConfigFile("config/$filename.php", '$config["' . escapeDoubleQuotes($this->id) . '"]', $this->defaultConfig);
-		include "config/$filename.php";
+		$file = PATH_CONFIG . "/" . sanitizeFileName($this->id) . ".php";
+		if (!file_exists($file)) writeConfigFile($file, '$config["' . escapeDoubleQuotes($this->id) . '"]', $this->defaultConfig);
+		include $file;
 	}
 }
 
@@ -107,7 +107,7 @@ function init()
 	if (!isset($versions[$this->id]) or $versions[$this->id] != $this->version) {
 		$this->upgrade(@$versions[$this->id]);
 		$versions[$this->id] = $this->version;
-		writeConfigFile("config/versions.php", '$versions', $versions);	
+		writeConfigFile(PATH_CONFIG."/versions.php", '$versions', $versions);	
 	}
 }
 

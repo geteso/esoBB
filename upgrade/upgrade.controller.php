@@ -36,7 +36,7 @@ function __construct()
 function init()
 {
 	// Make sure the versions file is writable.
-	if (!is_writeable("../config/versions.php"))
+	if (!is_writeable(PATH_CONFIG."/versions.php"))
 		$this->fatalError("<code>config/versions.php</code> is not writeable. Try <code>chmod</code>ing it to <code>777</code>, or if it doesn't exist, <code>chmod</code> the folder it is contained within.");
 	
 	// Perform the upgrade, depending on what version the user is currently at.
@@ -46,61 +46,61 @@ function init()
 	if ($versions["eso"] == "1.0.0a5") {
 		$this->upgrade_100b1();
 		$versions["eso"] = "1.0.0b1";
-		writeConfigFile("../config/versions.php", '$versions', $versions);
+		writeConfigFile(PATH_CONFIG."/versions.php", '$versions', $versions);
 	}
 	
 	// esoTalk 1.0.0 beta 1 -> esoTalk 1.0.0 beta 2
 	if ($versions["eso"] == "1.0.0b1") {
 		$this->upgrade_100b2();
 		$versions["eso"] = "1.0.0b2";
-		writeConfigFile("../config/versions.php", '$versions', $versions);
+		writeConfigFile(PATH_CONFIG."/versions.php", '$versions', $versions);
 	}
 	
 	// esoTalk 1.0.0 beta 2 -> esoTalk 1.0.0 beta 3
 	if ($versions["eso"] == "1.0.0b2") {
 		$this->upgrade_100b3();
 		$versions["eso"] = "1.0.0b3";
-		writeConfigFile("../config/versions.php", '$versions', $versions);
+		writeConfigFile(PATH_CONFIG."/versions.php", '$versions', $versions);
 	}
 
 	// esoTalk 1.0.0 beta 3 -> esoBB 1.0.0 pre 1 (referred to as "beta-1.0")
 	if ($versions["eso"] == "1.0.0b3") {
 		$versions["eso"] = "beta-1.0";
-		writeConfigFile("../config/versions.php", '$versions', $versions);
+		writeConfigFile(PATH_CONFIG."/versions.php", '$versions', $versions);
 	}
 
 	// esoBB 1.0.0 pre 1 -> esoBB 1.0.0 delta 1
 	if ($versions["eso"] == "beta-1.0") {
 		$this->upgrade_100d1();
 		$versions["eso"] = "1.0.0d1";
-		writeConfigFile("../config/versions.php", '$versions', $versions);
+		writeConfigFile(PATH_CONFIG."/versions.php", '$versions', $versions);
 	}
 
 	// esoBB 1.0.0 delta 1 -> esoBB 1.0.0 delta 2
 	if ($versions["eso"] == "1.0.0d1") {
 		$this->upgrade_100d2();
 		$versions["eso"] = "1.0.0d2";
-		writeConfigFile("../config/versions.php", '$versions', $versions);
+		writeConfigFile(PATH_CONFIG."/versions.php", '$versions', $versions);
 	}
 	
 	// esoBB 1.0.0 delta 2 -> esoBB 1.0.0 delta 3
 	if ($versions["eso"] == "1.0.0d2") {
 		$this->upgrade_100d3();
 		$versions["eso"] = "1.0.0d3";
-		writeConfigFile("../config/versions.php", '$versions', $versions);
+		writeConfigFile(PATH_CONFIG."/versions.php", '$versions', $versions);
 	}
 	
 	// esoBB 1.0.0 delta 3 -> esoBB 1.0.0 epsilon 1
 	if ($versions["eso"] == "1.0.0d3") {
 		$this->upgrade_100e1();
 		$versions["eso"] = "1.0.0e1";
-		writeConfigFile("../config/versions.php", '$versions', $versions);
+		writeConfigFile(PATH_CONFIG."/versions.php", '$versions', $versions);
 	}
 
 	// Write the program version to the versions.php file.
 	if ($versions["eso"] != ESO_VERSION) {
 		$versions["eso"] = ESO_VERSION;
-		writeConfigFile("../config/versions.php", '$versions', $versions);
+		writeConfigFile(PATH_CONFIG."/versions.php", '$versions', $versions);
 	}
 	
 	// Try to remove the install directory in case the new version brought it back.
@@ -221,14 +221,14 @@ function upgrade_100e1()
 		$this->query("ALTER TABLE {$config["tablePrefix"]}conversations ADD INDEX conversations_private_posts (private, posts)");
 
 	// Lock the installer from outside of the install directory.
-	if (!file_exists("../config/lock.php")) writeConfigFile("../config/lock.php", '$installed', time());
+	if (!file_exists(PATH_CONFIG."/lock.php")) writeConfigFile(PATH_CONFIG."/lock.php", '$installed', time());
 
 	// Enable the Feed plugin so that RSS functionality doesn't break.
-	if (file_exists("../config/plugins.php")) {
-		include "../config/plugins.php";
+	if (file_exists(PATH_CONFIG."/plugins.php")) {
+		include PATH_CONFIG."/plugins.php";
 		if (!in_array("Feeds", (array)@$config["loadedPlugins"])) {
 			$config["loadedPlugins"][] = "Feeds";
-			writeConfigFile("../config/plugins.php", '$config["loadedPlugins"]', $config["loadedPlugins"]);
+			writeConfigFile(PATH_CONFIG."/plugins.php", '$config["loadedPlugins"]', $config["loadedPlugins"]);
 		}
 	}
 
@@ -414,7 +414,7 @@ function upgrade_100b3()
 	$this->query("UPDATE {$config["tablePrefix"]}conversations SET slug=NULL WHERE slug='-'");
 		
 	$file = "config/lastUpdateCheck.php";
-	if (file_exists("../$file")) @unlink("../$file") or $this->warning("Your forum could not delete <code>/$file</code>. Please delete it manually.");
+	if (file_exists(PATH_INSTANCE . "/" . $file)) @unlink(PATH_INSTANCE . "/" . $file) or $this->warning("Your forum could not delete <code>/$file</code>. Please delete it manually.");
 }
 
 // 1.0.0 beta 1 -> 1.0.0 beta 2
@@ -432,7 +432,7 @@ function upgrade_100b1()
 	global $config;
 	
 	// Rewrite robots.txt (change forgotPassword to forgot-password).
-	$this->writeFile(PATH_ROOT."/robots.txt", "User-agent: *
+	$this->writeFile(PATH_INSTANCE."/robots.txt", "User-agent: *
 Disallow: /search/
 Disallow: /online/
 Disallow: /join/

@@ -28,12 +28,12 @@ define("IN_ESO", 1);
 // No timeout.
 @set_time_limit(0);
 
-// Define the forum's root directory.
-if (!defined("PATH_ROOT")) define("PATH_ROOT", realpath(__DIR__ . "/.."));
+// Define directory constants.
+require "../lib/paths.php";
 
 // Get the new version and the current version, and compare them.  If we don't need to upgrade, home we go!
 require "../config.default.php";
-require "../config/versions.php";
+require PATH_CONFIG."/versions.php";
 if ($versions["eso"] == ESO_VERSION) {
 	header("Location: ../index.php");
 	exit;
@@ -43,7 +43,7 @@ if ($versions["eso"] == ESO_VERSION) {
 require "../lib/functions.php";
 require "../lib/classes.php";
 require "../lib/database.php";
-require "../config/config.php";
+require PATH_CONFIG."/config.php";
 require "upgrade.controller.php";
 
 // Sanitize the request data using sanitize().

@@ -59,7 +59,7 @@ else {
 }
 
 // Include the custom.php file.
-if (file_exists("config/custom.php")) include "config/custom.php";
+if (file_exists(PATH_CONFIG."/custom.php")) include PATH_CONFIG."/custom.php";
 
 // Run plugin init() functions.  These will hook onto controllers and add things like language definitions.
 foreach ($eso->plugins as $plugin) $plugin->init();

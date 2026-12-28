@@ -24,22 +24,24 @@ define("IN_ESO", 1);
  */
 
 // Include our config files.
-require "config.default.php";
-@include "config/config.php";
+require "lib/paths.php";
+require PATH_ROOT."/config.default.php";
+@include PATH_CONFIG."/config.php";
 if (!isset($config)) exit;
 // Combine config.default.php and config/config.php into $config.  The latter will override the former.
 $config = array_merge($defaultConfig, $config);
 
 // Compare the hardcoded software version (ESO_VERSION) to the installed one ($versions["eso"]).
 // If they're out-of-date, stop page execution.
-require "config/versions.php";
+require PATH_CONFIG."/versions.php";
 // if ($versions["eso"] != ESO_VERSION) exit;
 
-require "lib/functions.php";
+require PATH_LIBRARY."/functions.php";
 
 // If sitemap.xml is recent then we'll just use the cached version.
 // Otherwise, we'll regenerate all the sitemap files.
-if (!file_exists("sitemap.xml") or filemtime("sitemap.xml") < time() - $config["sitemapCacheTime"] - 200) {
+$sitemapFile = PATH_INSTANCE."/sitemap.xml";
+if (!file_exists($sitemapFile) or filemtime($sitemapFile) < time() - $config["sitemapCacheTime"] - 200) {
 
 	// If there are lots of conversations, this might take a while.
 	set_time_limit(0);
@@ -49,8 +51,8 @@ if (!file_exists("sitemap.xml") or filemtime("sitemap.xml") < time() - $config["
 	mysqli_set_charset($db, $config["characterEncoding"]);
 
 	// Does sitemap.general.xml exist?  If not, create it.
-	if (!file_exists("sitemap.general.xml")) {
-		writeFile("sitemap.general.xml", "<?xml version='1.0' encoding='UTF-8'?><urlset xmlns='http://www.sitemaps.org/schemas/sitemap/0.9'><url><loc>{$config["baseURL"]}</loc><changefreq>hourly</changefreq><priority>1.0</priority></url></urlset>");
+	if (!file_exists(PATH_INSTANCE."/sitemap.general.xml")) {
+		writeFile(PATH_INSTANCE."/sitemap.general.xml", "<?xml version='1.0' encoding='UTF-8'?><urlset xmlns='http://www.sitemaps.org/schemas/sitemap/0.9'><url><loc>{$config["baseURL"]}</loc><changefreq>hourly</changefreq><priority>1.0</priority></url></urlset>");
 	}
 
 	// Initiate the counter and some settings.
@@ -62,7 +64,7 @@ if (!file_exists("sitemap.xml") or filemtime("sitemap.xml") < time() - $config["
 	while (true) {
 
 		// Set the filename with the counter.
-		$filename = "sitemap.conversations.$i.xml" . ZLIB;
+		$filename = PATH_INSTANCE."/sitemap.conversations.$i.xml" . ZLIB;
 
 		// Get the next batch of public conversations from the database.
 		$r = mysqli_query($db, "SELECT conversationId, slug, posts / ((UNIX_TIMESTAMP() - startTime) / 86400) AS postsPerDay, IF(lastActionTime, lastActionTime, startTime) AS lastUpdated, posts FROM {$config["tablePrefix"]}conversations WHERE !private LIMIT " . (($i - 1) * URLS_PER_SITEMAP) . "," . URLS_PER_SITEMAP);
@@ -114,13 +116,13 @@ if (!file_exists("sitemap.xml") or filemtime("sitemap.xml") < time() - $config["
 	$sitemap .= "</sitemapindex>";
 	
 	// And write out.
-	writeFile("sitemap.xml", $sitemap);
+	writeFile($sitemapFile, $sitemap);
 }
 
 // Whether we generated new sitemaps or are using a cached version, let's include the sitemap index and serve it as xml.
 header("Content-type: text/xml");
-$handle = fopen("sitemap.xml", "r");
-echo fread($handle, filesize("sitemap.xml"));
+$handle = fopen($sitemapFile, "r");
+echo fread($handle, filesize($sitemapFile));
 fclose($handle);
 
 ?>
