@@ -73,6 +73,13 @@ function init()
 	$this->eso->addLanguage("SESSION + COOKIE information", "SESSION + COOKIE information");
 	$this->eso->addLanguage("Hooked functions", "Hooked functions");
 	$this->eso->addLanguage("Update debug information for background AJAX requests", "Update debug information for background AJAX requests");
+	$this->eso->addLanguage("show debug info", "show debug info");
+	$this->eso->addLanguage("hide debug info", "hide debug info");
+	$this->eso->addLanguage("HTTP status code", "HTTP status code");
+	$this->eso->addLanguage("Request URL", "Request URL");
+	$this->eso->addLanguage("POST data", "POST data");
+	$this->eso->addLanguage("Response text", "Response text");
+	$this->eso->addLanguageToJS("show debug info", "hide debug info", "HTTP status code", "Request URL", "POST data", "Response text");
 	$this->eso->addScript("plugins/Debug/debug.js", 1000);
 	$this->eso->addCSS("plugins/Debug/debug.css");
 	

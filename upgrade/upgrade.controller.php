@@ -17,470 +17,236 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+if (!defined("IN_ESO")) exit;
 
 /**
- * Upgrade controller: performs necessary upgrade(s) and displays the
- * upgrade interface.
+ * Upgrade controller: lets the root administrator sign in and upgrade
+ * the forum.  The Upgrader class does the work.
  */
-class Upgrade extends Database {
+class Upgrade {
 
-function __construct()
-{
-	// Connect to the database.
-	global $config;
-	parent::__construct($config["mysqlHost"], $config["mysqlUser"], $config["mysqlPass"], $config["mysqlDB"]);
-	if ($this->connectError())
-		$this->fatalError($this->connectError());
-}
+var $eso;
+var $upgrader;
 
 function init()
 {
-	// Make sure the versions file is writable.
-	if (!is_writeable(PATH_CONFIG."/versions.php"))
-		$this->fatalError("<code>config/versions.php</code> is not writeable. Try <code>chmod</code>ing it to <code>777</code>, or if it doesn't exist, <code>chmod</code> the folder it is contained within.");
-	
-	// Perform the upgrade, depending on what version the user is currently at.
-	global $config, $versions;
-
-	// esoTalk 1.0.0 alpha 5 -> esoTalk 1.0.0 beta 1
-	if ($versions["eso"] == "1.0.0a5") {
-		$this->upgrade_100b1();
-		$versions["eso"] = "1.0.0b1";
-		writeConfigFile(PATH_CONFIG."/versions.php", '$versions', $versions);
-	}
-	
-	// esoTalk 1.0.0 beta 1 -> esoTalk 1.0.0 beta 2
-	if ($versions["eso"] == "1.0.0b1") {
-		$this->upgrade_100b2();
-		$versions["eso"] = "1.0.0b2";
-		writeConfigFile(PATH_CONFIG."/versions.php", '$versions', $versions);
-	}
-	
-	// esoTalk 1.0.0 beta 2 -> esoTalk 1.0.0 beta 3
-	if ($versions["eso"] == "1.0.0b2") {
-		$this->upgrade_100b3();
-		$versions["eso"] = "1.0.0b3";
-		writeConfigFile(PATH_CONFIG."/versions.php", '$versions', $versions);
+	// If an upgrade has just been run, show how it went.
+	if (isset($_SESSION["upgradeResult"])) {
+		$result = $_SESSION["upgradeResult"];
+		unset($_SESSION["upgradeResult"]);
+		if ($result["ok"]) $this->success($result);
+		else $this->error($result["error"], $result["failedQuery"]);
 	}
 
-	// esoTalk 1.0.0 beta 3 -> esoBB 1.0.0 pre 1 (referred to as "beta-1.0")
-	if ($versions["eso"] == "1.0.0b3") {
-		$versions["eso"] = "beta-1.0";
-		writeConfigFile(PATH_CONFIG."/versions.php", '$versions', $versions);
-	}
+	// If we don't need to upgrade, home we go!
+	if (!upgradePending()) redirect("");
 
-	// esoBB 1.0.0 pre 1 -> esoBB 1.0.0 delta 1
-	if ($versions["eso"] == "beta-1.0") {
-		$this->upgrade_100d1();
-		$versions["eso"] = "1.0.0d1";
-		writeConfigFile(PATH_CONFIG."/versions.php", '$versions', $versions);
-	}
+	// Signing in lasts for an hour.
+	if (time() - (int)@$_SESSION["upgradeSignedIn"] > 3600) $this->signIn();
 
-	// esoBB 1.0.0 delta 1 -> esoBB 1.0.0 delta 2
-	if ($versions["eso"] == "1.0.0d1") {
-		$this->upgrade_100d2();
-		$versions["eso"] = "1.0.0d2";
-		writeConfigFile(PATH_CONFIG."/versions.php", '$versions', $versions);
-	}
-	
-	// esoBB 1.0.0 delta 2 -> esoBB 1.0.0 delta 3
-	if ($versions["eso"] == "1.0.0d2") {
-		$this->upgrade_100d3();
-		$versions["eso"] = "1.0.0d3";
-		writeConfigFile(PATH_CONFIG."/versions.php", '$versions', $versions);
-	}
-	
-	// esoBB 1.0.0 delta 3 -> esoBB 1.0.0 epsilon 1
-	if ($versions["eso"] == "1.0.0d3") {
-		$this->upgrade_100e1();
-		$versions["eso"] = "1.0.0e1";
-		writeConfigFile(PATH_CONFIG."/versions.php", '$versions', $versions);
-	}
+	if (!$lock = lockForum()) $this->running();
+	fclose($lock);
 
-	// Write the program version to the versions.php file.
-	if ($versions["eso"] != ESO_VERSION) {
-		$versions["eso"] = ESO_VERSION;
-		writeConfigFile(PATH_CONFIG."/versions.php", '$versions', $versions);
+	$this->upgrader = new Upgrader();
+	try {
+		$pending = $this->upgrader->pending();
+	} catch (Throwable $e) {
+		$this->error($e->getMessage(), $this->upgrader->failedQuery);
 	}
-	
-	// Try to remove the install directory in case the new version brought it back.
-	removeInstall();
+	if (!$pending["ok"]) $this->mismatch($pending);
+	if (isset($_POST["start"]) and @$_POST["token"] === $_SESSION["token"]) $this->start();
+	$this->confirm($pending);
+}
 
-	// Now, prepare a success message to be displayed!
-	$messageHead = "<script type='text/javascript' src='js/eso.js'></script>";	
-	$messageTitle = "You're good to go!";
-	$messageBody = "<p>Your forum has successfully been upgraded. Here's some stuff you should do now:</p>
-	<ul>
-	<li><strong>Delete the <code>upgrade</code> directory</strong> to prevent your forum from being hacked!</li>
-	<li><a href='{$config["baseURL"]}'>Visit your forum</a> and make sure everything is working - if not, <a href='https://forum.geteso.org'>get help</a>.</li>
-	<li>If you're interested, <a href='javascript:toggleAdvanced()'>see advanced information</a> about what happened during the upgrade process.</li>
-	</ul>
-	<div class='info' id='advanced'>";
-	
-	// Advanced information...
-	// Warnings.
-	if (isset($_SESSION["warnings"]) and is_array($_SESSION["warnings"])) {
-		$messageBody .= "<strong>Warnings</strong><ul>";
-		foreach ($_SESSION["warnings"] as $msg) $messageBody .= "<li>$msg</li>";
-		$_SESSION["warnings"] = array();
-		$messageBody .= "</ul>";
-	}
-	
-	// Queries run.
-	if (isset($_SESSION["queries"]) and is_array($_SESSION["queries"])) {
-		$messageBody .= "<strong>Queries run</strong><pre style='overflow:auto'>";
-		foreach ($_SESSION["queries"] as $query) $messageBody .= sanitizeHTML($query) . ";<br/><br/>";
-		$_SESSION["queries"] = array();
-		$messageBody .= "</pre>";
-	}
-	
-	$messageBody .= "</div>
-	<script type='text/javascript'>
-	// <![CDATA[
-	function toggleAdvanced() {
-		toggle(getById(\"advanced\"), {animation:'verticalSlide'});
-	}
-	hide(getById(\"advanced\"));
-	// ]]>
-	</script>";
-	
-	// Display the message.
-	include "../views/message.php";
+// Run the upgrade, and then reload the page to show how it went.
+function start()
+{
+	// Keep going even if the browser gives up on waiting.
+	ignore_user_abort(true);
+	session_write_close();
+	$result = $this->upgrader->run();
+
+	startSession();
+	if (!$result["running"]) $_SESSION["upgradeResult"] = $result;
+	if ($result["ok"]) unset($_SESSION["upgradeSignedIn"]);
+	$this->reload();
+}
+
+function reload()
+{
+	global $config;
+	header("Location: {$config["baseURL"]}upgrade/index.php");
 	exit;
 }
 
-// Perform a MySQL query.
-function query($query, $fatal = true)
+// Ask for the root administrator's password. As far as anyone else is concerned, this is the "upgrade in progress" page.
+function signIn()
 {
-	// Log the query.
-	if (!isset($_SESSION["queries"]) or !is_array($_SESSION["queries"])) $_SESSION["queries"] = array();
-	$_SESSION["queries"][] = $query;
-	
-	// Perform the query and return its result if successful.
-	$result = mysqli_query($this->link, $query);
-	if ($result) return $result;
-	
-	// Otherwise, show a fatal error.
-	else $this->fatalError($this->error() . "<p style='font:100% monospace; overflow:auto'>" . $this->highlightQueryErrors($query, $this->error()) . "</p>");
+	$error = "";
+	if (is_string(@$_POST["password"])) {
+		if (@$_POST["token"] !== $_SESSION["token"]) $error = "Your session has expired. Enter your password again.";
+		elseif (!is_writable(PATH_CONFIG)) $error = "Your password can't be checked, because the <code>config</code> folder isn't writeable. Try <code>chmod</code>ing it to <code>777</code>.";
+		elseif (!$this->allowAttempt()) $error = "Woah, slow down! There have been too many incorrect passwords. Wait about 15 minutes and try again.";
+		elseif ($this->checkPassword($_POST["password"])) {
+			@unlink(PATH_CONFIG."/upgradeAttempts.php");
+			regenerateToken();
+			$_SESSION["upgradeSignedIn"] = time();
+			$this->reload();
+		}
+		else $error = "That's not the right password.";
+	}
+
+	$this->eso->upgradeInProgress("<fieldset id='signin'><legend><a href='#' onclick='Settings.toggleFieldset(\"signin\");getById(\"password\").focus();return false'>Administrator sign-in</a></legend>
+<div id='signinForm'>
+<p>Enter the root administrator's password to finish the upgrade.</p>
+<input type='hidden' name='token' value='{$_SESSION["token"]}'/>
+<ul class='form'>
+<li><label for='password'>Password</label> <input type='password' id='password' name='password' class='text' autocomplete='current-password'/>" . ($error ? " <div class='msg warning'>$error</div>" : "") . "</li>
+<li><label></label> <input type='submit' class='button' value='Continue &#155;'/></li>
+</ul>
+</div>
+</fieldset>
+<script type='text/javascript'>
+// <![CDATA[
+if (" . ($error ? "true" : "false") . " || window.location.hash == \"#signin\") getById(\"password\").focus();
+else Settings.hideFieldset(\"signin\");
+// ]]>
+</script>");
 }
 
-// Display a fatal error message with a 'Try again' link.
-function fatalError($message)
+// Forums from before 1.0.0d1 keep the salt in config.php, and passwords are MD5 hashes until their owners next log in.
+function checkPassword($password)
 {
-	$messageTitle = "Uh oh! It's a fatal error...";
-	$messageBody = "<p>Your forum has encountered a nasty error which is making it impossible to upgrade your esoBB installation. But don't feel down - <strong>here are a few things you can try</strong>:</p><ul>
-	<li><strong><a href=''>Try again</a></strong>. Everyone makes mistakes - maybe the computer made one this time!</li>
-	<li><strong>Get help.</strong> Go on the <a href='https://forum.geteso.org' title='Don&#039;t worry, we won&#039;t bite!'>esoBB support forum</a> and <a href='https://forum.geteso.org/search/tag:upgrade'>search</a> to see if anyone else is having the same problem as you are. If not, start a new conversation about your problem, including the error details below.</li>
-	<li>Try hitting the computer - that sometimes works for me.</li>
-	</ul>
-	<div class='info'>$message</div>";
-	include "../views/message.php";
+	global $config;
+	$member = $this->eso->db->fetchAssocPrepared("SELECT * FROM {$config["tablePrefix"]}members WHERE memberId=?", "i", $config["rootAdmin"]);
+	if (!$member) return false;
+	$salt = isset($member["salt"]) ? $member["salt"] : @$config["salt"];
+	return verifyPassword($password, $member["password"], $salt, array("hashingMethod" => strlen($member["password"]) == 32 ? "md5" : "bcrypt"));
+}
+
+// Allow each address 5 attempts at the password every 15 minutes. They're counted in a file, because the database
+// might not have a table for them yet.
+function allowAttempt()
+{
+	$header = "<?php exit; ?>\n";
+	if (!$handle = @fopen(PATH_CONFIG."/upgradeAttempts.php", "c+")) return false;
+	flock($handle, LOCK_EX);
+	$addresses = (array)json_decode(substr(stream_get_contents($handle), strlen($header)), true);
+	foreach ($addresses as $address => $times) {
+		$addresses[$address] = array_filter($times, function($time) {return $time > time() - 900;});
+		if (!$addresses[$address]) unset($addresses[$address]);
+	}
+
+	$address = hash("sha256", $_SERVER["REMOTE_ADDR"]);
+	$allowed = !isset($addresses[$address]) || count($addresses[$address]) < 5;
+	if ($allowed) $addresses[$address][] = time();
+	ftruncate($handle, 0);
+	rewind($handle);
+	fwrite($handle, $header . json_encode($addresses));
+	fclose($handle);
+	return $allowed;
+}
+
+function confirm($pending)
+{
+	global $versions, $language;
+	$new = "<strong>" . ESO_VERSION . "</strong>";
+	$old = "<strong>" . sanitizeHTML($pending["from"]) . "</strong>";
+	if ($versions["eso"] == ESO_VERSION) $lead = "Your forum's files have been updated to esoBB $new. Your database is marked as " . ESO_VERSION . " too, but it's still set up for $old: the old upgrader probably ran before all of the new files had finished uploading. Upgrading will finish the job.";
+	else $lead = "Your forum's files have been updated to esoBB $new, but its database is still set up for $old. Upgrading will bring the database up to date.";
+
+	$this->page(1, "Ready to upgrade", "<p class='lead'>$lead</p>
+<p class='msg info'><strong>Back up your database before you start.</strong> Database changes can't be undone if something goes wrong.</p>
+<ul>
+<li>Visitors will see a \"back in a few minutes\" page until the upgrade is finished.</li>
+<li>Upgrading usually takes a few seconds, but it can take several minutes on a big forum. Keep this page open until it's finished.</li>
+</ul>
+<input type='hidden' name='token' value='{$_SESSION["token"]}'/>
+<input type='hidden' name='start' value='1'/>
+<p><input type='submit' class='button' id='start' value='Start upgrade &#155;'/><span id='upgrading' style='display:none'>This can take a few minutes. Keep this page open.</span></p>
+<script type='text/javascript'>
+// <![CDATA[
+getById(\"start\").form.onsubmit = function() {
+	var button = getById(\"start\"), steps = document.querySelectorAll(\".progress .step\");
+	button.disabled = true;
+	button.className = \"button disabled\";
+	button.value = " . json(isset($language["Upgrading"]) ? $language["Upgrading"] : "Upgrading...") . ";
+	getById(\"upgrading\").style.display = \"\";
+	steps[0].className = \"step\";
+	steps[1].className = \"step active\";
+};
+// ]]>
+</script>", "", "upgrade/index.php");
+}
+
+function running()
+{
+	$this->page(2, "Hold on, an upgrade is already running", "<p class='lead'>Another upgrade of this forum started a moment ago and hasn't finished yet, maybe in another browser window. There's no need to start it again.</p>
+<p>This page will check again in 10 seconds.</p>
+<p><input type='button' class='button' value='Check now' onclick='window.location.reload()'/></p>", "<meta http-equiv='refresh' content='10'/>");
+}
+
+function success($result)
+{
+	global $config;
+	$warnings = "";
+	if ($result["warnings"]) $warnings = "<div class='msg info'><strong>There's something left for you to do:</strong>
+<ul><li>" . implode("</li><li>", $result["warnings"]) . "</li></ul></div>";
+	$queries = "";
+	foreach ($result["queries"] as $query) $queries .= sanitizeHTML($query) . ";<br/><br/>";
+
+	$this->page(3, "You're good to go!", "<p class='lead'>Your forum has been upgraded to esoBB " . ESO_VERSION . ", and it should be ready to go.</p>
+$warnings
+" . $this->toggle("advanced", "Show advanced information", "<strong>Queries run</strong>\n<pre>$queries</pre>") . "
+<p style='text-align:center'><input type='button' class='button' value='Take me to my forum!' onclick='window.location.href=\"{$config["baseURL"]}\"'/></p>");
+}
+
+function mismatch($pending)
+{
+	$this->page(1, "Uh oh, something's not right!", "<p>The following problem was found with your forum's files. It must be resolved before you can continue the upgrade.</p>
+<ul>
+<li>Your database is set up for esoBB <strong>" . sanitizeHTML($pending["from"]) . "</strong>, but the upgrader doesn't know how to bring it to <strong>" . ESO_VERSION . "</strong>, the version of your forum's files. This usually means that the new release hasn't finished uploading. Upload all of the files from the esoBB " . ESO_VERSION . " download.</li>
+</ul>
+<p>If you run into any other problems or just want some help with the upgrade, feel free to join the <a href='https://forum.geteso.org' class='external' target='_blank'>esoBB support forum</a> where a bunch of friendly people will be happy to help you out.</p>
+<p><input type='button' class='button' value='Try again' onclick='window.location.reload()'/></p>");
+}
+
+function error($error, $query)
+{
+	header("HTTP/1.1 500 Internal Server Error");
+	$this->page(2, "Uh oh! It's a fatal error...", "<p class='msg warning'>The upgrader encountered an error.</p>
+<p>The esoBB upgrader has encountered a nasty error which is making it impossible to upgrade your forum. But don't feel down, <strong>here are a few things you can try</strong>:</p>
+<ul>
+<li><strong>Try again.</strong> Everyone makes mistakes: maybe the computer made one this time. Any steps that already finished won't be run again.</li>
+<li><strong>Get help.</strong> Go on the <a href='https://forum.geteso.org' class='external' target='_blank'>esoBB support forum</a> to see if anyone else is having the same problem as you are. If not, start a new conversation about it, including the error details below.</li>
+</ul>
+" . $this->toggle("error", "Show error information", sanitizeHTML($error) . ($query ? "\n<pre>" . sanitizeHTML($query) . "</pre>" : "")) . "
+<p><input type='button' class='button' value='Try again' onclick='window.location.reload()'/></p>");
+}
+
+// A link that shows and hides some content.
+function toggle($id, $label, $content)
+{
+	return "<a href='#' onclick='toggle(getById(\"$id\"), {animation: \"verticalSlide\"});return false'>$label</a>
+<hr class='aboveToggle'/>
+<div id='$id'>
+$content
+</div>
+<script type='text/javascript'>hide(getById(\"$id\"));</script>";
+}
+
+// Display a page, with one of the three progress steps highlighted.
+function page($messageStep, $messageTitle, $messageBody, $head = "", $messageForm = false)
+{
+	global $config, $language;
+	$messageHead = "<meta name='robots' content='noindex'/>
+<script type='text/javascript' src='js/eso.js'></script>
+$head";
+	$messageLogo = true;
+	$messageIcon = $this->eso->skin->getForumIcon();
+	$messageNote = "<span class='version'>esoBB version " . ESO_VERSION . "</span>";
+	include "views/message.php";
 	exit;
-}
-
-// Write a file - on failure, trigger a fatal error.
-function writeFile($file, $contents)
-{
-	writeFile($file, $contents) or $this->fatalError("<code>$file</code> is not writeable. Try <code>chmod</code>ing it to <code>777</code>, or if it doesn't exist, <code>chmod</code> the folder it is contained within.");
-}
-
-// Store a warning message for display in the advanced information section at the end of the upgrade.
-function warning($msg)
-{
-	if (!isset($_SESSION["warnings"]) or !is_array($_SESSION["warnings"])) $_SESSION["warnings"] = array();
-	$_SESSION["warnings"][] = $msg;	
-}
-
-// 1.0.0 delta 3 -> 1.0.0 epsilon 1
-function upgrade_100e1()
-{
-	global $config;
-
-	// Add missing columns if they don't exist.
-	if (!$this->numRows("SHOW COLUMNS FROM {$config["tablePrefix"]}members LIKE 'showOnline'"))
-		$this->query("ALTER TABLE {$config["tablePrefix"]}members ADD COLUMN showOnline tinyint(1) NOT NULL default '1' AFTER disableLinkAlerts");
-
-	if (!$this->numRows("SHOW INDEX FROM {$config["tablePrefix"]}actions WHERE Key_name='actions_member'"))
-		$this->query("ALTER TABLE {$config["tablePrefix"]}actions ADD INDEX actions_member (action, memberId, time)");
-	if (!$this->numRows("SHOW INDEX FROM {$config["tablePrefix"]}actions WHERE Key_name='actions_ip'"))
-		$this->query("ALTER TABLE {$config["tablePrefix"]}actions ADD INDEX actions_ip (action, ip, time)");
-
-	if (!$this->numRows("SHOW COLUMNS FROM {$config["tablePrefix"]}members LIKE 'rememberMe'")) {
-		$this->query("ALTER TABLE {$config["tablePrefix"]}members ADD COLUMN rememberMe enum('ask','always','never') NOT NULL default 'ask' AFTER showOnline");
-		$this->query("UPDATE {$config["tablePrefix"]}members SET rememberMe='" . defaultRememberMe() . "'");
-	}
-	if (!$this->numRows("SHOW COLUMNS FROM {$config["tablePrefix"]}members LIKE 'rememberHidePosts'"))
-		$this->query("ALTER TABLE {$config["tablePrefix"]}members ADD COLUMN rememberHidePosts tinyint(1) NOT NULL default '1' AFTER rememberMe");
-	if (!$this->numRows("SHOW COLUMNS FROM {$config["tablePrefix"]}members LIKE 'pageScroll'"))
-		$this->query("ALTER TABLE {$config["tablePrefix"]}members ADD COLUMN pageScroll enum('bar','pages','left','right') NOT NULL default 'bar' AFTER rememberHidePosts");
-
-	// Add indexes if they don't exist.
-	if (!$this->numRows("SHOW INDEX FROM {$config["tablePrefix"]}members WHERE Key_name='members_lastSeen'"))
-		$this->query("ALTER TABLE {$config["tablePrefix"]}members ADD INDEX members_lastSeen (lastSeen)");
-	if (!$this->numRows("SHOW INDEX FROM {$config["tablePrefix"]}conversations WHERE Key_name='conversations_private_posts'"))
-		$this->query("ALTER TABLE {$config["tablePrefix"]}conversations ADD INDEX conversations_private_posts (private, posts)");
-
-	// Lock the installer from outside of the install directory.
-	if (!file_exists(PATH_CONFIG."/lock.php")) writeConfigFile(PATH_CONFIG."/lock.php", '$installed', time());
-
-	// Enable the Feed plugin so that RSS functionality doesn't break.
-	if (file_exists(PATH_CONFIG."/plugins.php")) {
-		include PATH_CONFIG."/plugins.php";
-		if (!in_array("Feeds", (array)@$config["loadedPlugins"])) {
-			$config["loadedPlugins"][] = "Feeds";
-			writeConfigFile(PATH_CONFIG."/plugins.php", '$config["loadedPlugins"]', $config["loadedPlugins"]);
-		}
-	}
-
-	$column = $this->fetchAssoc($this->query("SHOW COLUMNS FROM {$config["tablePrefix"]}logins LIKE 'cookie'"));
-	if (stripos($column["Type"], "char(32)") !== false) {
-		$this->query("ALTER TABLE {$config["tablePrefix"]}logins MODIFY COLUMN cookie char(64) default NULL");
-		$this->query("UPDATE {$config["tablePrefix"]}logins SET cookie=SHA2(cookie, 256) WHERE cookie IS NOT NULL");
-	}
-
-	$column = $this->fetchAssoc($this->query("SHOW COLUMNS FROM {$config["tablePrefix"]}logins LIKE 'ip'"));
-	if (stripos($column["Type"], "varbinary") === false)
-		$this->query("ALTER TABLE {$config["tablePrefix"]}logins DROP COLUMN ip, ADD COLUMN ip varbinary(16) default NULL AFTER cookie");
-
-	$column = $this->fetchAssoc($this->query("SHOW COLUMNS FROM {$config["tablePrefix"]}logins LIKE 'userAgent'"));
-	if (stripos($column["Type"], "varchar(255)") === false) {
-		$this->query("ALTER TABLE {$config["tablePrefix"]}logins MODIFY COLUMN userAgent varchar(255) default NULL");
-		$this->query("UPDATE {$config["tablePrefix"]}logins SET userAgent=NULL");
-	}
-
-	// Add a column for hidden posts.
-	if (!$this->numRows("SHOW COLUMNS FROM {$config["tablePrefix"]}status LIKE 'hidePosts'"))
-		$this->query("ALTER TABLE {$config["tablePrefix"]}status ADD COLUMN hidePosts text AFTER draft");
-}
-
-// 1.0.0 delta 2 -> 1.0.0 delta 3
-function upgrade_100d3()
-{
-	global $config;
-	
-	// Restructure the logins table to support session management.
-	// First, check if the table needs restructuring (if it doesn't have loginId column).
-	if (!$this->numRows("SHOW COLUMNS FROM {$config["tablePrefix"]}logins LIKE 'loginId'")) {
-		// Drop the old logins table and recreate it with the new structure.
-		$this->query("DROP TABLE IF EXISTS {$config["tablePrefix"]}logins");
-		$this->query("CREATE TABLE {$config["tablePrefix"]}logins (
-			loginId int unsigned NOT NULL AUTO_INCREMENT,
-			cookie char(32) default NULL,
-			ip int unsigned NOT NULL,
-			userAgent varchar(191) default NULL,
-			memberId int unsigned NOT NULL,
-			action varchar(63) NOT NULL default 'login',
-			firstTime int unsigned default NULL,
-			lastTime int unsigned default NULL,
-			PRIMARY KEY  (loginId),
-			KEY memberId_lastTime (memberId, lastTime),
-			KEY cookie (cookie)
-		) ENGINE=InnoDB DEFAULT CHARSET=utf8");
-	} else {
-		// Table exists but may need column updates.
-		// Change IP back to int unsigned if it's still char(32).
-		$columnInfo = $this->query("SHOW COLUMNS FROM {$config["tablePrefix"]}logins LIKE 'ip'");
-		if ($this->numRows($columnInfo)) {
-			$column = $this->fetchAssoc($columnInfo);
-			if (isset($column["Type"]) && strpos($column["Type"], "char") !== false) {
-				$this->query("ALTER TABLE {$config["tablePrefix"]}logins MODIFY COLUMN ip int unsigned NOT NULL");
-			}
-		}
-		
-		// Add missing columns if they don't exist.
-		if (!$this->numRows("SHOW COLUMNS FROM {$config["tablePrefix"]}logins LIKE 'cookie'"))
-			$this->query("ALTER TABLE {$config["tablePrefix"]}logins ADD COLUMN cookie char(32) default NULL AFTER loginId");
-		if (!$this->numRows("SHOW COLUMNS FROM {$config["tablePrefix"]}logins LIKE 'userAgent'"))
-			$this->query("ALTER TABLE {$config["tablePrefix"]}logins ADD COLUMN userAgent varchar(191) default NULL AFTER ip");
-		if (!$this->numRows("SHOW COLUMNS FROM {$config["tablePrefix"]}logins LIKE 'memberId'"))
-			$this->query("ALTER TABLE {$config["tablePrefix"]}logins ADD COLUMN memberId int unsigned NOT NULL AFTER userAgent");
-		if (!$this->numRows("SHOW COLUMNS FROM {$config["tablePrefix"]}logins LIKE 'action'"))
-			$this->query("ALTER TABLE {$config["tablePrefix"]}logins ADD COLUMN action varchar(63) NOT NULL default 'login' AFTER memberId");
-		if (!$this->numRows("SHOW COLUMNS FROM {$config["tablePrefix"]}logins LIKE 'firstTime'"))
-			$this->query("ALTER TABLE {$config["tablePrefix"]}logins ADD COLUMN firstTime int unsigned default NULL AFTER action");
-		if (!$this->numRows("SHOW COLUMNS FROM {$config["tablePrefix"]}logins LIKE 'lastTime'"))
-			$this->query("ALTER TABLE {$config["tablePrefix"]}logins ADD COLUMN lastTime int unsigned default NULL AFTER firstTime");
-		
-		if ($this->numRows("SHOW COLUMNS FROM {$config["tablePrefix"]}logins LIKE 'loginTime'"))
-			$this->query("ALTER TABLE {$config["tablePrefix"]}logins DROP COLUMN loginTime");
-		
-		// Add indexes if they don't exist.
-		if (!$this->numRows("SHOW INDEX FROM {$config["tablePrefix"]}logins WHERE Key_name='memberId_lastTime'"))
-			$this->query("CREATE INDEX memberId_lastTime ON {$config["tablePrefix"]}logins (memberId, lastTime)");
-		if (!$this->numRows("SHOW INDEX FROM {$config["tablePrefix"]}logins WHERE Key_name='cookie'"))
-			$this->query("CREATE INDEX cookie ON {$config["tablePrefix"]}logins (cookie)");
-	}
-	
-	// Create the actions table (replaces deprecated searches table).
-	if (!$this->numRows("SHOW TABLES LIKE '{$config["tablePrefix"]}actions'"))
-		$this->query("CREATE TABLE {$config["tablePrefix"]}actions (
-			ip int unsigned NOT NULL,
-			memberId int unsigned default NULL,
-			action varchar(63) NOT NULL,
-			time int unsigned NOT NULL
-		) ENGINE=InnoDB DEFAULT CHARSET=utf8");
-	
-	// Add WebP support to avatarFormat enum.
-	$columnInfo = $this->query("SHOW COLUMNS FROM {$config["tablePrefix"]}members LIKE 'avatarFormat'");
-	if ($this->numRows($columnInfo)) {
-		$column = $this->fetchAssoc($columnInfo);
-		// Check if the enum definition includes 'webp'.
-		if (isset($column["Type"]) && strpos($column["Type"], "'webp'") === false) {
-			// Modify the enum to include 'webp'.
-			$this->query("ALTER TABLE {$config["tablePrefix"]}members MODIFY COLUMN avatarFormat enum('jpg','png','gif','webp') default NULL");
-		}
-	}
-	
-	// Update salt column size from char(64) to char(32) if needed.
-	$columnInfo = $this->query("SHOW COLUMNS FROM {$config["tablePrefix"]}members LIKE 'salt'");
-	if ($this->numRows($columnInfo)) {
-		$column = $this->fetchAssoc($columnInfo);
-		if (isset($column["Type"]) && strpos($column["Type"], "char(64)") !== false) {
-			$this->query("ALTER TABLE {$config["tablePrefix"]}members MODIFY COLUMN salt char(32) NOT NULL");
-		}
-	}
-	
-	// Add emailVerified column if it doesn't exist (for email verification feature).
-	if (!$this->numRows("SHOW COLUMNS FROM {$config["tablePrefix"]}members LIKE 'emailVerified'")) {
-		$this->query("ALTER TABLE {$config["tablePrefix"]}members ADD COLUMN emailVerified tinyint(1) NOT NULL default '0' AFTER avatarFormat");
-		// Set emailVerified=1 for all existing validated members (accounts other than Unvalidated).
-		$this->query("UPDATE {$config["tablePrefix"]}members SET emailVerified=1 WHERE account!='Unvalidated'");
-	}
-}
-
-// 1.0.0 delta 1 -> 1.0.0 delta 2
-function upgrade_100d2()
-{
-	global $config;
-
-	// Change the default values of a couple columns in the members table.
-	$this->query("ALTER TABLE {$config["tablePrefix"]}members
-		MODIFY COLUMN password char(60) NOT NULL,
-		MODIFY COLUMN cookieIP char(32) default NULL");
-	// Change the default value of the IP field in the searches table.
-	$this->query("ALTER TABLE {$config["tablePrefix"]}searches MODIFY COLUMN ip char(32) NOT NULL");
-	// ...and the logins table!
-	$this->query("ALTER TABLE {$config["tablePrefix"]}logins MODIFY COLUMN ip char(32) NOT NULL");
-}
-
-// 1.0.0 pre 1 -> 1.0.0 delta 1
-function upgrade_100d1()
-{
-	global $config;
-
-	// Add the salt column to the members table and populate it with the configured salt.
-	if (!$this->numRows("SHOW COLUMNS FROM {$config["tablePrefix"]}members LIKE 'salt'")) {
-		$this->query("ALTER TABLE {$config["tablePrefix"]}members ADD COLUMN salt char(64) NOT NULL AFTER password");
-		$this->query("UPDATE {$config["tablePrefix"]}members SET salt='{$config["salt"]}'");
-	}
-
-	// Add a constraint to salt in the members table.
-	if (!$this->numRows("SHOW INDEX FROM {$config["tablePrefix"]}members WHERE Key_name='members_salt'"))
-		$this->query("CREATE INDEX members_salt ON {$config["tablePrefix"]}members (salt)");
-
-	// Create the logins table, used for search flood control.
-	if (!$this->numRows("SHOW TABLES LIKE '{$config["tablePrefix"]}logins'"))
-		$this->query("CREATE TABLE {$config["tablePrefix"]}logins (
-			ip int unsigned NOT NULL,
-			loginTime int unsigned NOT NULL
-		) ENGINE=MyISAM DEFAULT CHARSET=utf8");
-	
-	// Convert a few tables to InnoDB.
-	$this->query("ALTER TABLE {$config["tablePrefix"]}status ENGINE=InnoDB");
-	$this->query("ALTER TABLE {$config["tablePrefix"]}members ENGINE=InnoDB");
-	$this->query("ALTER TABLE {$config["tablePrefix"]}tags ENGINE=InnoDB");
-
-	$file = "service-worker.js";
-	if (file_exists("../$file")) @unlink("../$file") or $this->warning("Your forum could not delete <code>/$file</code>. Please delete it manually.");
-}
-
-// 1.0.0 beta 2 -> 1.0.0 beta 3
-function upgrade_100b3()
-{
-	global $config;
-	
-	// Change the default values of a few columns in the members table.
-	$this->query("ALTER TABLE {$config["tablePrefix"]}members
-		MODIFY COLUMN emailOnPrivateAdd tinyint(1) NOT NULL default '1',
-		MODIFY COLUMN emailOnStar tinyint(1) NOT NULL default '1',
-		MODIFY COLUMN language varchar(31) default ''");
-	
-	// Add the joinTime column to the members table.
-	if (!$this->numRows("SHOW COLUMNS FROM {$config["tablePrefix"]}members LIKE 'joinTime'"))
-		$this->query("ALTER TABLE {$config["tablePrefix"]}members ADD COLUMN joinTime int unsigned NOT NULL AFTER account");
-	
-	// Make the slug column in the conversations table default to NULL, and get rid of blank hyphen slugs.
-	$this->query("ALTER TABLE {$config["tablePrefix"]}conversations MODIFY COLUMN slug varchar(63) default NULL");
-	$this->query("UPDATE {$config["tablePrefix"]}conversations SET slug=NULL WHERE slug='-'");
-		
-	$file = "config/lastUpdateCheck.php";
-	if (file_exists(PATH_INSTANCE . "/" . $file)) @unlink(PATH_INSTANCE . "/" . $file) or $this->warning("Your forum could not delete <code>/$file</code>. Please delete it manually.");
-}
-
-// 1.0.0 beta 1 -> 1.0.0 beta 2
-function upgrade_100b2()
-{
-	global $config;
-
-	// Make the cookieIP field in the members table an unsigned INT (rather than a signed one.)
-	$this->query("ALTER TABLE {$config["tablePrefix"]}members MODIFY COLUMN cookieIP int unsigned default NULL");	
-}
-
-// 1.0.0 alpha 5 -> 1.0.0 beta 1
-function upgrade_100b1()
-{
-	global $config;
-	
-	// Rewrite robots.txt (change forgotPassword to forgot-password).
-	$this->writeFile(PATH_INSTANCE."/robots.txt", "User-agent: *
-Disallow: /search/
-Disallow: /online/
-Disallow: /join/
-Disallow: /forgot-password/
-Disallow: /conversation/new/
-Sitemap: {$config["baseURL"]}sitemap.php");
-	
-	// Add the markedAsRead field to the members table, used for the new 'Mark all conversations as read' feature.
-	if (!$this->numRows("SHOW COLUMNS FROM {$config["tablePrefix"]}members LIKE 'markedAsRead'"))
-		$this->query("ALTER TABLE {$config["tablePrefix"]}members ADD COLUMN markedAsRead int unsigned default NULL AFTER disableJSEffects");
-
-	// Add the cookieIP field to the members table, used for extra security when logging in with cookies.
-	if (!$this->numRows("SHOW COLUMNS FROM {$config["tablePrefix"]}members LIKE 'cookieIP'"))
-		$this->query("ALTER TABLE {$config["tablePrefix"]}members ADD COLUMN cookieIP int default NULL AFTER resetPassword");	
-		
-	// Rename avatarExtension to avatarFormat in the members table.
-	if ($this->numRows("SHOW COLUMNS FROM {$config["tablePrefix"]}members LIKE 'avatarExtension'"))
-		$this->query("ALTER TABLE {$config["tablePrefix"]}members CHANGE COLUMN avatarExtension avatarFormat enum('jpg','png','gif') default NULL");
-	
-	// Add a unique constraint to email in the members table.
-	if (!$this->numRows("SHOW INDEX FROM {$config["tablePrefix"]}members WHERE Key_name='members_email'"))
-		$this->query("CREATE UNIQUE INDEX members_email ON {$config["tablePrefix"]}members (email)");
-		
-	// Fix NOT NULL bugs from 1.0.0a4 (oops!)
-	$this->query("ALTER TABLE {$config["tablePrefix"]}conversations MODIFY lastPostMember int unsigned default NULL");
-	$this->query("ALTER TABLE {$config["tablePrefix"]}posts MODIFY editMember int unsigned default NULL, MODIFY deleteMember int unsigned default NULL");
-	
-	// Create the searches table, used for search flood control.
-	if (!$this->numRows("SHOW TABLES LIKE '{$config["tablePrefix"]}searches'"))
-		$this->query("CREATE TABLE {$config["tablePrefix"]}searches (
-			ip int unsigned NOT NULL,
-			searchTime int unsigned NOT NULL
-		) ENGINE=MyISAM DEFAULT CHARSET=utf8");
-	
-	// Add an index to the sticky column in the conversations table.
-	if (!$this->numRows("SHOW INDEX FROM {$config["tablePrefix"]}conversations WHERE Key_name='conversations_sticky'"))		
-		$this->query("CREATE INDEX conversations_sticky ON {$config["tablePrefix"]}conversations (sticky, lastPostTime)");
-	if (!$this->numRows("SHOW INDEX FROM {$config["tablePrefix"]}conversations WHERE Key_name='conversations_startTime'"))		
-		$this->query("CREATE INDEX conversations_startTime ON {$config["tablePrefix"]}conversations (startTime)");
-		
-	// Update posts with quote syntax changes.
-	$this->query("UPDATE {$config["tablePrefix"]}posts SET content=REPLACE(content,'</cite>','</cite></p><p>')");
-					
-	// Delete init.php, classes.php, database.php, formatter.php, and functions.php from the root directory.
-	$filesToDelete = array("init.php", "classes.php", "database.php", "functions.php");
-	foreach ($filesToDelete as $file) {
-		@unlink("../$file") or $this->warning("eso could not delete <code>/$file</code>. Please delete it manually.");
-	}
 }
 
 }

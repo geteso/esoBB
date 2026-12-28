@@ -119,7 +119,7 @@ function saveSettings()
 {
 	global $config;
 	$config["Captcha"]["numberOfCharacters"] = max(1, min(10, (int)$_POST["Captcha"]["numberOfCharacters"]));
-	writeConfigFile("config/Captcha.php", '$config["Captcha"]', $config["Captcha"]);
+	writeConfigFile(PATH_CONFIG."/Captcha.php", '$config["Captcha"]', $config["Captcha"]);
 	$this->eso->message("changesSaved");
 }
 

@@ -626,14 +626,59 @@ function fatalError($message, $esoSearch = "")
 {
 	global $language, $config;
 	$this->callHook("fatalError", array(&$message));
+	if (http_response_code() < 400) header("HTTP/1.0 500 Internal Server Error");
 	if (defined("AJAX_REQUEST")) {
-		header("HTTP/1.0 500 Internal Server Error");
 		echo strip_tags("{$language["Fatal error"]} - $message");
 	} else {
 		$messageTitle = isset($language["Fatal error"]) ? $language["Fatal error"] : "Fatal error";
 		$messageBody = sprintf($language["fatalErrorMessage"], $esoSearch) . ($message ? "<div class='info'>$message</div>" : "");
 		include "views/message.php";
 	}
+	exit;
+}
+
+// Tell visitors that the forum is being upgraded, and send the root administrator to the upgrader.
+function upgradeInProgress($signIn = "")
+{
+	global $language, $config;
+	$rootAdmin = isset($_SESSION["user"]) && $_SESSION["user"]["memberId"] == $config["rootAdmin"];
+	$upgrader = file_exists("upgrade/index.php");
+	if ($rootAdmin and $upgrader and !$signIn and !defined("AJAX_REQUEST")) {
+		header("Location: {$config["baseURL"]}upgrade/index.php#signin");
+		exit;
+	}
+
+	header("HTTP/1.1 503 Service Unavailable");
+	header("Retry-After: 300");
+	if (defined("AJAX_REQUEST")) exit;
+
+	// The language pack might be older than this version of esoBB.
+	if (empty($language["upgradeInProgressMessage"])) include "languages/English (casual).php";
+
+	$messageLogo = true;
+	$messageIcon = $this->skin->getForumIcon();
+	$tryAgain = "<p><input type='button' class='button' value='{$language["Try again"]}' onclick='window.location.reload()'/></p>";
+	if ($rootAdmin and !$upgrader) {
+		$messageTitle = "Uh oh, something's not right!";
+		$messageStep = 1;
+		$messageBody = "<p>The following problem was found with your forum's files. It must be resolved before you can continue the upgrade.</p>
+<ul>
+<li>Your forum's files have been updated to esoBB <strong>" . ESO_VERSION . "</strong>, but the <code>upgrade</code> folder is missing, so the database can't be upgraded to match. Upload the <code>upgrade</code> folder from the esoBB " . ESO_VERSION . " download.</li>
+</ul>
+<p>Visitors are seeing a \"{$language["Upgrade in progress"]}\" page in the meantime.</p>
+$tryAgain";
+	} else {
+		$messageTitle = $language["Upgrade in progress"];
+		$messageBody = "<p class='lead'>" . sprintf($language["upgradeInProgressMessage"], $config["forumTitle"]) . "</p>
+$tryAgain
+$signIn";
+		if ($signIn) {
+			$messageHead = "<script type='text/javascript' src='js/eso.js'></script>";
+			$messageForm = "upgrade/index.php";
+		}
+		elseif ($upgrader) $messageNote = sprintf($language["upgradeAdminLink"], "{$config["baseURL"]}upgrade/index.php#signin");
+	}
+	include "views/message.php";
 	exit;
 }
 

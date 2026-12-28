@@ -27,12 +27,12 @@ if (!defined("IN_ESO")) exit;
 // Load language file.
 $installLanguage = (!empty($config["language"])) ? $config["language"] : "English (casual)";
 $installLanguage = sanitizeFileName($installLanguage);
-if (file_exists("../languages/{$installLanguage}.php")) {
-	include "../languages/{$installLanguage}.php";
+if (file_exists(PATH_LANGUAGES."/{$installLanguage}.php")) {
+	include PATH_LANGUAGES."/{$installLanguage}.php";
 } else {
 	// Fallback to "English (casual)" if file doesn't exist.
 	$installLanguage = "English (casual)";
-	include "../languages/{$installLanguage}.php";
+	include PATH_LANGUAGES."/{$installLanguage}.php";
 }
 
 $queries = array();
@@ -166,21 +166,21 @@ $queries[] = "CREATE TABLE {$config["tablePrefix"]}logins (
 // Create the account for the administrator.
 $salt = generateRandomString(32);
 if ($config["hashingMethod"] == "bcrypt") {
-	$password = password_hash($_SESSION["install"]["adminPass"], PASSWORD_DEFAULT);
+	$password = password_hash($settings["adminPass"], PASSWORD_DEFAULT);
 } else {
-	$password = md5($salt . $_SESSION["install"]["adminPass"]);
+	$password = md5($salt . $settings["adminPass"]);
 }
 $color = random_int(1, 27);
 // Store as prepared statement query (user-provided data: adminUser, adminEmail)
 $preparedQueries[] = array(
 	"query" => "INSERT INTO {$config["tablePrefix"]}members (memberId, name, email, password, salt, color, account) VALUES (1, ?, ?, ?, ?, ?, 'Administrator')",
 	"types" => "ssssi",
-	"params" => array($_SESSION["install"]["adminUser"], $_SESSION["install"]["adminEmail"], $password, $salt, $color)
+	"params" => array($settings["adminUser"], $settings["adminEmail"], $password, $salt, $color)
 );
 
 // Create default conversations.
 $time = time();
-$forumTitle = $_SESSION["install"]["forumTitle"];
+$forumTitle = $settings["forumTitle"];
 $welcomeTitle = sprintf($language["install"]["defaultWelcomeTitle"], $forumTitle);
 $welcomeSlug = slug($welcomeTitle);
 // Store first conversation as prepared statement query (user-provided data: forumTitle)
@@ -197,8 +197,8 @@ $queries[] = "INSERT INTO {$config["tablePrefix"]}conversations (conversationId,
 (3, '" . mysqli_real_escape_string($db, $howToCustomizeTitle) . "', '" . mysqli_real_escape_string($db, slug($howToCustomizeTitle)) . "', 0, 1, 1, $time, $time, 1)";
 
 // Insert default posts.
-$forumTitle = $_SESSION["install"]["forumTitle"];
-$adminUser = $_SESSION["install"]["adminUser"];
+$forumTitle = $settings["forumTitle"];
+$adminUser = $settings["adminUser"];
 $time = time();
 $post1Title = sprintf($language["install"]["defaultWelcomeTitle"], $forumTitle);
 $post1Content = sprintf($language["install"]["postWelcomeContent"], $forumTitle, $forumTitle, makeLink(2), $forumTitle);

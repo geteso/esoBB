@@ -34,6 +34,7 @@ if (file_exists(PATH_CONFIG."/config.php") or file_exists(PATH_CONFIG."/lock.php
 
 // Require essential files.
 require PATH_LIBRARY."/functions.php";
+require PATH_LIBRARY."/install.php";
 
 // Define the session save path.
 session_save_path(PATH_SESSIONS);

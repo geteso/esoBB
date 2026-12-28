@@ -32,6 +32,9 @@ define("PAGE_START_TIME", microtime(true));
 // By default, only report important errors (no warnings or notices.)
 error_reporting(E_ERROR | E_PARSE | E_CORE_ERROR | E_COMPILE_ERROR | E_USER_ERROR | E_RECOVERABLE_ERROR);
 
+// Make MySQL return false on errors instead of throwing exceptions.
+if (function_exists("mysqli_report")) mysqli_report(MYSQLI_REPORT_OFF);
+
 // Make sure a default timezone is set... silly PHP 5.
 if (ini_get("date.timezone") == "") date_default_timezone_set("GMT");
 
@@ -51,13 +54,8 @@ $config = array_merge($defaultConfig, $config);
 // Packages are installed into the code, which other forums might be sharing.
 if (INSTANCE_MODE) $config["uploadPackages"] = false;
 
-// Compare the hardcoded version of eso (ESO_VERSION) to the installed one ($versions["eso"]).
-// If they're out-of-date, redirect to the upgrader.
+// Include the versions of eso and plugins that the forum is set up for.
 require PATH_CONFIG."/versions.php";
-if ($versions["eso"] != ESO_VERSION) {
-	if (!defined("AJAX_REQUEST")) header("Location: {$config["baseURL"]}upgrade/index.php");
-	exit;
-}
 
 // Compare the forum base URL's host to the actual request's host.  If they differ, redirect to the base URL.
 // i.e. if baseURL is www.example.com and the forum is accessed from example.com, redirect to www.example.com.
@@ -162,17 +160,19 @@ $_POST = sanitize($_POST);
 $_GET = sanitize($_GET);
 $_COOKIE = sanitize($_COOKIE);
 
+// Include the language file. (Do this before connecting to the database, in case we need to show an error.)
+$languageName = sanitizeFileName((!empty($_SESSION["user"]["language"]) and file_exists("languages/{$_SESSION["user"]["language"]}.php")) ? $_SESSION["user"]["language"] : $config["language"]);
+if (file_exists("languages/$languageName.php")) include "languages/$languageName.php";
+
 // Include and set up the main controller.
 require PATH_CONTROLLERS."/eso.controller.php";
 $eso = new eso();
 $eso->eso =& $eso;
+$eso->language = $languageName;
 
 // Redirect if the 'Start a conversation' button was pressed.
 if (isset($_POST["new"]) and !defined("AJAX_REQUEST")) redirect("conversation", "new");
 
-// Include the language file.
-$eso->language = sanitizeFileName((!empty($_SESSION["user"]["language"]) and file_exists("languages/{$_SESSION["user"]["language"]}.php")) ? $_SESSION["user"]["language"] : $config["language"]);
-if (file_exists("languages/$eso->language.php")) include "languages/$eso->language.php";
 // If we haven't got a working language, show an error!
 if (empty($language)) $eso->fatalError("We can't find a language file to use. Please make sure <code>languages/$eso->language.php</code> exists or change the default language by adding <code>\"language\" => \"YourLanguage\",</code> to <code>config/config.php</code>.", "language");
 
@@ -186,6 +186,10 @@ if (class_exists($config["skin"])) {
 }
 // If we haven't got a working skin, show an error.
 if (empty($eso->skin)) $eso->fatalError("We can't find a skin file to use. Please make sure <code>skins/{$config["skin"]}/skin.php</code> exists or change the default skin in <code>config/skin.php</code>.", "skin");
+
+// This is all the upgrader needs. If the forum needs to be upgraded, don't let anything else go any further.
+if (defined("UPGRADER")) return;
+if (upgradePending()) $eso->upgradeInProgress();
 
 // Load plugins, which will hook on to controllers.
 require PATH_CONFIG."/plugins.php";

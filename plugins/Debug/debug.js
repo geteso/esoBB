@@ -28,16 +28,16 @@ Ajax.request = function(request) {
 Ajax._disconnect = Ajax.disconnect;
 Ajax.disconnect = function(request) {
 	this._disconnect(request);
-	Messages.showMessage("disconnectedInfo", "info", "<a href='#' onclick='Ajax.toggleDebugInfo(this);return false'>show debug info</a><div id='debugInfo' style='display:none;overflow:auto;max-height:400px'><ul class='form'>" +
-		"<li><label>HTTP status code</label><div>" + request.http.status + "</div>" +
-		"<li><label>Request URL</label><div>" + request.url + "</div>" +
-		"<li><label>POST data</label><div>" + request.post + "</div>" +
-		"<li><label>Response text</label><div>" + request.http.responseText.replace(/</g, "&lt;").replace(/>/g, "&gt;") + "</div>" +
+	Messages.showMessage("disconnectedInfo", "info", "<a href='#' onclick='Ajax.toggleDebugInfo(this);return false'>" + eso.language["show debug info"] + "</a><div id='debugInfo' style='display:none;overflow:auto;max-height:400px'><ul class='form'>" +
+		"<li><label>" + eso.language["HTTP status code"] + "</label><div>" + request.http.status + "</div>" +
+		"<li><label>" + eso.language["Request URL"] + "</label><div>" + request.url + "</div>" +
+		"<li><label>" + eso.language["POST data"] + "</label><div>" + request.post + "</div>" +
+		"<li><label>" + eso.language["Response text"] + "</label><div>" + request.http.responseText.replace(/</g, "&lt;").replace(/>/g, "&gt;") + "</div>" +
 		"</ul></div>", false);
 };
 
 // Toggle the debug information in the ajax disconnected message.
 Ajax.toggleDebugInfo = function(link) {
 	toggle(getById("debugInfo"), {animation: "verticalSlide"});
-	link.innerHTML = !getById("debugInfo").showing ? "show debug info" : "hide debug info";
+	link.innerHTML = !getById("debugInfo").showing ? eso.language["show debug info"] : eso.language["hide debug info"];
 };

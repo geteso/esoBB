@@ -39,7 +39,7 @@ require "../lib/paths.php";
 // Require essential files.
 require PATH_LIBRARY."/functions.php";
 require PATH_LIBRARY."/classes.php";
-require PATH_LIBRARY."/database.php";
+require PATH_LIBRARY."/install.php";
 
 // Define the session save path.
 if (!is_dir(PATH_SESSIONS)) @mkdir(PATH_SESSIONS, 0755, true);
@@ -435,9 +435,9 @@ case "install": ?>
 <p class='warning msg'><?php echo $language["install"]["installerEncounteredError"]; ?></p>
 <p><?php echo $language["install"]["fatalErrorDescription"]; ?></p>
 <ul>
-<li><?php echo $language["install"]["tryAgainTip"]; ?></li>
-<li><?php echo $language["install"]["checkSettingsTip"]; ?></li>
-<li><?php echo $language["install"]["getHelpTip"]; ?></li>
+<?php echo $language["install"]["tryAgainTip"]; ?>
+<?php echo $language["install"]["checkSettingsTip"]; ?>
+<?php echo $language["install"]["getHelpTip"]; ?>
 </ul>
 
 <a href='#' onclick='toggleError();return false'><?php echo $language["install"]["showErrorInformation"]; ?></a>

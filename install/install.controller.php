@@ -106,19 +106,23 @@ function initSession($config, $user) {
 }
 
 /**
- * Install controller: performs all installation tasks - checks server
- * environment, runs installation queries, creates configuration files...
+ * Install controller: takes the user through each step of installing a
+ * forum.  The Installer class does the work.
  */
 class Install {
 
+var $installer;
 var $step;
-var $config;
 var $errors = array();
-var $queries = array();
 var $languages = array();
 var $smtpOptions = array();
 var $storageEngines = array();
 var $hashingMethods = array();
+
+function __construct()
+{
+	$this->installer = new Installer();
+}
 
 // Initialize: perform an action depending on what step the user is at in the installation.
 function init()
@@ -271,11 +275,22 @@ function init()
 			// Go back to the previous step if it hasn't been completed.
 			if (isset($_POST["back"]) or empty($_SESSION["install"])) $this->step("info");
 			
-			// Fo the installation. If there are errors, do not continue.
-			if ($this->errors = $this->doInstall()) return;
+			// Do the installation. If there are errors, do not continue.
+			$result = $this->installer->install($_SESSION["install"]);
+			if (!$result["ok"]) {
+				$this->errors[1] = $this->errorMessage($result["errors"][0]);
+				return;
+			}
+			
+			// Clear sensitive data from the session.
+			unset($_SESSION["install"]["mysqlPass"], $_SESSION["install"]["adminPass"], $_SESSION["install"]["adminConfirm"], $_SESSION["install"]["smtpPass"]);
+			
+			// Prepare to log in the administrator.
+			// Don't actually log them in, because the current session gets renamed during the final step.
+			$_SESSION["user"] = $result["adminUser"];
 			
 			// Log queries to the session and proceed to the final step.
-			$_SESSION["queries"] = $this->queries;
+			$_SESSION["queries"] = $result["queries"];
 			$_SESSION["installComplete"] = true;
 			$this->step("finish");
 			break;
@@ -336,314 +351,27 @@ function suggestFriendlyUrls()
 	return !empty($_SERVER["REQUEST_URI"]);
 }
 
-// Perform a MySQL query, and log it.
-public function query($link, $query)
-{	
-	$result = mysqli_query($link, $query);
-	$this->queries[] = $query;
-	return $result;
-}
-
-// Execute a prepared statement query, and log it.
-public function queryPrepared($link, $query, $types, ...$params)
-{
-	$stmt = mysqli_prepare($link, $query);
-	if (!$stmt) {
-		$this->queries[] = $query . " [PREPARE ERROR: " . mysqli_error($link) . "]";
-		return false;
-	}
-	
-	// Bind parameters by reference (required by mysqli_stmt_bind_param)
-	if (!empty($params)) {
-		$refs = array();
-		foreach ($params as $key => $value) {
-			$refs[$key] = &$params[$key];
-		}
-		array_unshift($refs, $types);
-		call_user_func_array(array($stmt, 'bind_param'), $refs);
-	}
-	
-	// Execute the statement
-	if (!mysqli_stmt_execute($stmt)) {
-		$this->queries[] = $query . " [EXECUTE ERROR: " . mysqli_stmt_error($stmt) . "]";
-		mysqli_stmt_close($stmt);
-		return false;
-	}
-	
-	// Log the query with parameter values for debugging
-	$logQuery = $query;
-	foreach ($params as $i => $param) {
-		$type = isset($types[$i]) ? $types[$i] : 's';
-		$value = $type == 'i' ? (int)$param : (is_string($param) ? "'" . addslashes($param) . "'" : $param);
-		$logQuery = preg_replace('/\?/', $value, $logQuery, 1);
-	}
-	$this->queries[] = $logQuery;
-	
-	mysqli_stmt_close($stmt);
-	return true;
-}
-
-// Fetch a sequential array.  $input can be a string or a MySQL result.
-public function fetchRow($link, $input)
-{
-	if ($input instanceof \mysqli_result) return mysqli_fetch_row($input);
-	$result = $this->query($link, $input);
-	if (!$this->numRows($link, $result)) return false;
-	return $this->fetchRow($link, $result);
-}
-
-// Return the number of rows in the result.  $input can be a string or a MySQL result.
-public function numRows($link, $input)
-{
-	if (!$input) return false;
-	if ($input instanceof \mysqli_result) return mysqli_num_rows($input);
-	$result = $this->query($link, $input);
-	return $this->numRows($link, $result);
-}
-
-// Perform the installation: run installation queries, and write configuration files.
-function doInstall()
-{
-	global $config;
-	
-	// Make sure the base URL has a trailing slash.
-	if (substr($_SESSION["install"]["baseURL"], -1) != "/") $_SESSION["install"]["baseURL"] .= "/";
-	
-	// Validate and sanitize language filename to prevent path traversal.
-	$language = basename($_SESSION["install"]["language"]);
-	if (!preg_match("/^[a-zA-Z0-9_() -]+$/", $language)) {
-		$_SESSION["install"]["language"] = "English (casual)";
-	} else {
-		$_SESSION["install"]["language"] = $language;
-	}
-	if (!file_exists("../languages/{$_SESSION["install"]["language"]}.php")) {
-		$_SESSION["install"]["language"] = "English (casual)";
-	}
-
-	// Make sure there is a character set.
-	if (empty($_SESSION["install"]["characterEncoding"]))
-		$_SESSION["install"]["characterEncoding"] = "utf8mb4";
-	
-	// Prepare the $config variable with the installation settings.
-	$config = array(
-		"forumTitle" => $_SESSION["install"]["forumTitle"],
-		"forumDescription" => $_SESSION["install"]["forumDescription"],
-		"language" => $_SESSION["install"]["language"],
-		// DB settings
-		"mysqlHost" => desanitize($_SESSION["install"]["mysqlHost"]),
-		"mysqlUser" => desanitize($_SESSION["install"]["mysqlUser"]),
-		"mysqlPass" => desanitize($_SESSION["install"]["mysqlPass"]),
-		"mysqlDB" => desanitize($_SESSION["install"]["mysqlDB"]),
-		// SMTP settings
-		"emailFrom" => "do_not_reply@{$_SERVER["HTTP_HOST"]}",
-		"sendEmail" => !empty($_SESSION["install"]["sendEmail"]),
-		// Advanced settings
-		"tablePrefix" => desanitize($_SESSION["install"]["tablePrefix"]),
-		"characterEncoding" => desanitize($_SESSION["install"]["characterEncoding"]),
-		"storageEngine" => desanitize($_SESSION["install"]["storageEngine"]),
-		"hashingMethod" => desanitize($_SESSION["install"]["hashingMethod"]),
-		"baseURL" => $_SESSION["install"]["baseURL"],
-		"cookieName" => preg_replace(array("/\s+/", "/[^\w]/"), array("_", ""), desanitize($_SESSION["install"]["forumTitle"])),
-		"useFriendlyURLs" => !empty($_SESSION["install"]["friendlyURLs"]),
-		"useModRewrite" => !empty($_SESSION["install"]["friendlyURLs"]) && !empty($_SESSION["install"]["modRewrite"])
-	);
-	$smtpConfig = array(
-		"smtpAuth" => desanitize($_SESSION["install"]["smtpAuth"]),
-		"smtpHost" => desanitize($_SESSION["install"]["smtpHost"]),
-		"smtpPort" => desanitize($_SESSION["install"]["smtpPort"]),
-		"smtpUser" => desanitize($_SESSION["install"]["smtpUser"]),
-		"smtpPass" => desanitize($_SESSION["install"]["smtpPass"]),
-	);
-	if (!empty($_SESSION["install"]["smtpAuth"])) $config = array_merge($config, $smtpConfig);
-	
-	// Connect to the MySQL database.
-	$db = @mysqli_connect($config["mysqlHost"], $config["mysqlUser"], $config["mysqlPass"], $config["mysqlDB"]);
-	if (!$db) return array(1 => "<code>" . sanitizeHTML(mysqli_connect_error()) . "</code>");
-	mysqli_set_charset($db, $config["characterEncoding"]);
-	
-	// Run the queries one by one and halt if there's an error!
-	include "queries.php";
-	
-	// Execute DDL queries (CREATE TABLE, DROP TABLE, etc.) - these don't contain user data
-	foreach ($queries as $query) {
-		if (!$this->query($db, $query)) return array(1 => "<code>" . sanitizeHTML(mysqli_error($db)) . "</code><p><strong>The query that caused this error was</strong></p><pre>" . sanitizeHTML($query) . "</pre>");
-	}
-	
-	// Execute prepared statement queries (contain user-provided data)
-	if (isset($preparedQueries)) {
-		foreach ($preparedQueries as $preparedQuery) {
-			if (!$this->queryPrepared($db, $preparedQuery["query"], $preparedQuery["types"], ...$preparedQuery["params"])) {
-				return array(1 => "<code>" . sanitizeHTML(mysqli_error($db)) . "</code><p><strong>The query that caused this error was</strong></p><pre>" . sanitizeHTML($preparedQuery["query"]) . "</pre>");
-			}
-		}
-	}
-	
-	// Clear sensitive data from session after use.
-	unset($_SESSION["install"]["mysqlPass"]);
-	unset($_SESSION["install"]["adminPass"]);
-	unset($_SESSION["install"]["adminConfirm"]);
-	unset($_SESSION["install"]["smtpPass"]);
-	
-	// Write the $config variable to config.php.
-	writeConfigFile(PATH_CONFIG."/config.php", '$config', $config);
-	
-	// Lock the installer.
-	writeConfigFile(PATH_CONFIG."/lock.php", '$installed', time());
-
-	// Write the plugins.php file, which contains plugins enabled by default.
-	$enabledPlugins = array("Emoticons", "Feeds");
-	if ((extension_loaded("gd") or extension_loaded("gd2")) and function_exists("imagettftext"))
-		$enabledPlugins[] = "Captcha";
-	if (!file_exists(PATH_CONFIG."/plugins.php")) writeConfigFile(PATH_CONFIG."/plugins.php", '$config["loadedPlugins"]', $enabledPlugins);
-	
-	// Write the skin.php file, which contains the enabled skin, and custom.php.
-	if (!file_exists(PATH_CONFIG."/skin.php")) writeConfigFile(PATH_CONFIG."/skin.php", '$config["skin"]', "Plastic");
-	if (!file_exists(PATH_CONFIG."/custom.php")) writeFile(PATH_CONFIG."/custom.php", '<?php
-if (!defined("IN_ESO")) exit;
-// Any language declarations, messages, or anything else custom to this forum goes in this file.
-// Examples:
-// $language["My settings"] = "Preferences";
-// $messages["incorrectLogin"]["message"] = "Oops! The login details you entered are incorrect. Did you make a typo?";
-?>');
-	// Write custom.css and index.html as empty files (if they're not already there.)
-	if (!file_exists(PATH_CONFIG."/custom.css")) writeFile(PATH_CONFIG."/custom.css", "");
-	if (!file_exists(PATH_CONFIG."/index.html")) writeFile(PATH_CONFIG."/index.html", "");
-	
-	// Write the versions.php file with the current version.
-	include "../config.default.php";
-	writeConfigFile(PATH_CONFIG."/versions.php", '$versions', array("eso" => ESO_VERSION));
-	
-	// Write a .htaccess file if they are using friendly URLs (and mod_rewrite).
-	if ($config["useModRewrite"] and !INSTANCE_MODE) {
-		$htaccess = PATH_ROOT."/.htaccess";
-		$rules = "# Generated by esoBB (https://geteso.org)
-<IfModule mod_rewrite.c>
-RewriteEngine On
-RewriteCond %{REQUEST_FILENAME} !-f
-RewriteRule ^(.*)$ index.php/$1 [QSA,L]
-</IfModule>";
-		if (!file_exists($htaccess)) writeFile($htaccess, $rules);
-		elseif (($existing = @file_get_contents($htaccess)) !== false and !preg_match("/^\s*(RewriteRule|FallbackResource)\b.*\bindex\.php/mi", $existing))
-			writeFile($htaccess, rtrim($existing) . "\n\n" . $rules . "\n");
-	}
-	
-	// Write a robots.txt file.
-	writeFile(PATH_INSTANCE."/robots.txt", "User-agent: *
-Disallow: /search/
-Disallow: /online/
-Disallow: /join/
-Disallow: /forgot-password/
-Disallow: /conversation/new/
-Disallow: /site.webmanifest/
-Sitemap: {$config["baseURL"]}sitemap.php");
-	
-	// Prepare to log in the administrator.
-	// Don't actually log them in, because the current session gets renamed during the final step.
-	$_SESSION["user"] = array(
-		"memberId" => 1,
-		"name" => $_SESSION["install"]["adminUser"],
-		"account" => "Administrator",
-		"color" => $color,
-		"emailOnPrivateAdd" => false,
-		"emailOnStar" => false,
-		"language" => $_SESSION["install"]["language"],
-		"avatarAlignment" => "alternate",
-		"avatarFormat" => "",
-		"disableJSEffects" => false,
-		"disableLinkAlerts" => false,
-		"showOnline" => true,
-		"rememberMe" => "ask",
-		"pageScroll" => "bar"
-	);
-}
-
 // Validate the information entered in the 'Specify setup information' form.
 function validateInfo()
 {
-	global $language;
-	$errors = array();
+	$errors = $this->installer->validate($_POST);
 
-	// Forum title must contain at least one character.
-	if (!strlen($_POST["forumTitle"])) $errors["forumTitle"] = $language["install"]["forumTitleRequired"];
-
-	// Forum description also must contain at least one character.
-	if (!strlen($_POST["forumDescription"])) $errors["forumDescription"] = $language["install"]["forumDescriptionRequired"];
-	
-	// Username must not be reserved, and must not contain special characters.
-	if (in_array(strtolower($_POST["adminUser"]), array("guest", "member", "members", "moderator", "moderators", "administrator", "administrators", "suspended", "everyone", "myself"))) $errors["adminUser"] = $language["install"]["nameReserved"];
-	if (!strlen($_POST["adminUser"])) $errors["adminUser"] = $language["install"]["nameRequired"];
-	if (preg_match("/[" . preg_quote("!/%+-", "/") . "]/", $_POST["adminUser"])) $errors["adminUser"] = $language["install"]["nameInvalidCharacters"];
-	
-	// Email must be valid.
-	if (!preg_match("/^[A-Z0-9._%-]+@[A-Z0-9.-]+\.[A-Z]{2,4}$/i", $_POST["adminEmail"])) $errors["adminEmail"] = $language["install"]["emailRequired"];
-	
-	// Password must be at least 6 characters.
-	if (strlen($_POST["adminPass"]) < 6) $errors["adminPass"] = $language["install"]["passwordTooShort"];
-	
-	// Password confirmation must match.
-	if ($_POST["adminPass"] != $_POST["adminConfirm"]) $errors["adminConfirm"] = $language["install"]["passwordsDoNotMatch"];
-	
-	// Validate table prefix format and length.
-	if (!preg_match("/^[a-zA-Z0-9_]+$/", $_POST["tablePrefix"])) {
-		$errors["tablePrefix"] = $language["install"]["tablePrefixInvalidChars"];
-	}
-	if (strlen($_POST["tablePrefix"]) > 20) {
-		$errors["tablePrefix"] = $language["install"]["tablePrefixTooLong"];
-	}
-	if (strlen($_POST["tablePrefix"]) < 1) {
-		$errors["tablePrefix"] = $language["install"]["tablePrefixRequired"];
-	}
-	
-	// Validate character encoding.
-	$allowedEncodings = array("utf8", "utf8mb4", "latin1");
-	if (!empty($_POST["characterEncoding"]) && !in_array(strtolower($_POST["characterEncoding"]), $allowedEncodings)) {
-		$errors["characterEncoding"] = $language["install"]["characterEncodingInvalid"] . " " . implode(", ", $allowedEncodings);
-	}
-	
-	// Validate base URL format.
-	if (!empty($_POST["baseURL"]) && !filter_var($_POST["baseURL"], FILTER_VALIDATE_URL)) {
-		$errors["baseURL"] = $language["install"]["baseURLInvalid"];
-	}
-	
-	// Validate SMTP port if provided.
-	if (!empty($_POST["smtpPort"]) && (!is_numeric($_POST["smtpPort"]) || $_POST["smtpPort"] < 1 || $_POST["smtpPort"] > 65535)) {
-		$errors["smtpPort"] = $language["install"]["smtpPortInvalid"];
-	}
-	
-	// Validate storage engine.
-	$allowedEngines = array("InnoDB", "MyISAM");
-	if (!empty($_POST["storageEngine"]) && !in_array($_POST["storageEngine"], $allowedEngines)) {
-		$errors["storageEngine"] = $language["install"]["storageEngineInvalid"];
-	}
-	
-	// Validate hashing method.
-	$allowedMethods = array("bcrypt", "md5");
-	if (!empty($_POST["hashingMethod"]) && !in_array($_POST["hashingMethod"], $allowedMethods)) {
-		$errors["hashingMethod"] = $language["install"]["hashingMethodInvalid"];
-	}
-	
-	// Try and connect to the database.
-	$db = @mysqli_connect(desanitize($_POST["mysqlHost"]), desanitize($_POST["mysqlUser"]), desanitize($_POST["mysqlPass"]), desanitize($_POST["mysqlDB"]));
-	if (!$db) $errors["mysql"] = $language["install"]["mysqlConnectionError"] . "<br/> " . sanitizeHTML(mysqli_connect_error());
-	
-	// Check to see if there are any conflicting tables already in the database.
-	// If there are, show an error with a hidden input. If the form is submitted again with this hidden input,
-	// proceed to perform the installation regardless.
-	elseif ($_POST["tablePrefix"] != @$_POST["confirmTablePrefix"] and !count($errors)) {
-		$theirTables = array();
-		$result = $this->query($db, "SHOW TABLES");
-		while (list($table) = $this->fetchRow($db, $result)) $theirTables[] = $table;
-		$ourTables = array("{$_POST["tablePrefix"]}conversations", "{$_POST["tablePrefix"]}posts", "{$_POST["tablePrefix"]}status", "{$_POST["tablePrefix"]}members", "{$_POST["tablePrefix"]}tags");
-		$conflictingTables = array_intersect($ourTables, $theirTables);
-		if (count($conflictingTables)) {
-			$errors["tablePrefix"] = sprintf($language["install"]["tablePrefixConflictError"], implode(", ", $conflictingTables), $_POST["tablePrefix"]);
-		}
-	}
-	
 	if (array_intersect_key($errors, array_flip(array("tablePrefix", "characterEncoding", "storageEngine", "hashingMethod", "baseURL")))) $_POST["showAdvanced"] = true;
 	if (isset($errors["smtpPort"])) $_POST["showSmtpConfig"] = "1";
-	
-	if (count($errors)) return $errors;
+
+	return array_map(array($this, "errorMessage"), $errors);
+}
+
+// Turn one of the Installer class's errors into HTML.
+function errorMessage($error)
+{
+	global $language;
+	$key = array_shift($error);
+	$message = $language["install"][$key];
+	foreach ($error as $k => $v) $error[$k] = sanitizeHTML(is_array($v) ? implode(", ", $v) : $v);
+	if ($key == "mysqlConnectionError") return "$message<br/> $error[0]";
+	if ($key == "characterEncodingInvalid") return "$message $error[0]";
+	return $error ? vsprintf($message, $error) : $message;
 }
 
 // Redirect to a specific step.
@@ -656,52 +384,19 @@ function step($step)
 // Check for fatal errors.
 function fatalChecks()
 {
-	$errors = array();
-	
 	// Make sure the forum isn't already installed.
-	global $language;
-	if ((file_exists(PATH_CONFIG."/config.php") or file_exists(PATH_CONFIG."/lock.php"))
-		and !(@$_GET["step"] == "finish" and !empty($_SESSION["installComplete"])))
-		return array($language["install"]["forumAlreadyInstalled"]);
+	if ($this->installer->isInstalled() and !(@$_GET["step"] == "finish" and !empty($_SESSION["installComplete"])))
+		return array($this->errorMessage(array("forumAlreadyInstalled")));
 
-	// Check the PHP version.
-	if (!version_compare(PHP_VERSION, "7.2.0", ">=")) $errors[] = $language["install"]["phpVersionError"];
-	
-	// Check for the MySQLi extension.
-	if (!extension_loaded("mysqli")) $errors[] = $language["install"]["mysqliError"];
-	
-	// Check file permissions.
-	$fileErrors = array();
-	$filesToCheck = array("", "avatars/", "sessions/", "config/");
-	if (!INSTANCE_MODE) array_push($filesToCheck, "plugins/", "skins/", "install/", "upgrade/");
-	foreach ($filesToCheck as $file) {
-		$path = PATH_INSTANCE . "/" . $file;
-		if ((!file_exists($path) and !@mkdir($path)) or (!is_writable($path) and !@chmod($path, 0777))) {
-			$realPath = realpath($path);
-			$fileErrors[] = $file ? $file : substr($realPath, strrpos($realPath, "/") + 1) . "/";
-		}
-	}
-	if (count($fileErrors)) $errors[] = sprintf($language["install"]["filePermissionsError"], "<strong>" . implode("</strong>, <strong>", $fileErrors) . "</strong>");
-	
-	// Check for PCRE UTF-8 support.
-	if (!@preg_match("//u", "")) $errors[] = $language["install"]["pcreUtf8Error"];
-	
-	// Check for the gd extension.
-	if (!extension_loaded("gd") and !extension_loaded("gd2")) $errors[] = $language["install"]["gdExtensionError"];
-	
-	if (count($errors)) return $errors;
+	$checks = $this->installer->checks();
+	return array_map(array($this, "errorMessage"), $checks["fatal"]);
 }
 
 // Perform checks which will throw a warning.
 function warningChecks()
 {
-	global $language;
-	$errors = array();
-	
-	// Can we open remote URLs as files?
-	if (!ini_get("allow_url_fopen")) $errors[] = $language["install"]["allowUrlFopenWarning"];
-	
-	if (count($errors)) return $errors;
+	$checks = $this->installer->checks();
+	return array_map(array($this, "errorMessage"), $checks["warnings"]);
 }
 
 // Helper function to format validation error messages as HTML.

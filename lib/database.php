@@ -38,7 +38,7 @@ protected $encoding;
 public function __construct($host, $user, $password, $db, $encoding = "utf8mb4")
 {
 	$this->link = @mysqli_connect($host, $user, $password, $db);
-	mysqli_set_charset($this->link, $encoding);
+	if ($this->link) mysqli_set_charset($this->link, $encoding);
 }
 
 // Run a query. If $fatal is true, then a fatal error will be displayed and page execution will be halted if the query fails.

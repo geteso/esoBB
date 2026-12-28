@@ -18,41 +18,27 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 define("IN_ESO", 1);
+define("UPGRADER", 1);
 
 /**
- * Upgrader: this page is loaded whenever the build version in
- * config.default.php differs from the one the forum is up-to-date with
- * (in config.php).  Sets up the Upgrade controller.
+ * Upgrader: brings the forum's database up to date with the version of
+ * the code in config.default.php.  Sets up the Upgrade controller.
  */
 
 // No timeout.
 @set_time_limit(0);
 
-// Define directory constants.
-require "../lib/paths.php";
+// Basic page initialization, without any plugins.
+chdir("..");
+require "lib/init.php";
+startSession();
 
-// Get the new version and the current version, and compare them.  If we don't need to upgrade, home we go!
-require "../config.default.php";
-require PATH_CONFIG."/versions.php";
-if ($versions["eso"] == ESO_VERSION) {
-	header("Location: ../index.php");
-	exit;
-}
+require PATH_LIBRARY."/upgrade.php";
+require "upgrade/upgrade.controller.php";
 
-// Require essential files.
-require "../lib/functions.php";
-require "../lib/classes.php";
-require "../lib/database.php";
-require PATH_CONFIG."/config.php";
-require "upgrade.controller.php";
-
-// Sanitize the request data using sanitize().
-$_POST = sanitize($_POST);
-$_GET = sanitize($_GET);
-$_COOKIE = sanitize($_COOKIE);
-
-// Set up the upgrade controller and start the upgrade.
+// Set up the upgrade controller.
 $upgrade = new Upgrade();
+$upgrade->eso =& $eso;
 $upgrade->init();
 
 ?>

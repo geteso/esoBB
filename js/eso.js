@@ -2454,7 +2454,7 @@ postsHtml: function(from, to, sides) {
 
 		// Hmmm... missing data!
 		if (typeof Conversation.posts[k] == "undefined") {
-			html.push("<div class='p deleted'><div class='hdr'><h3>Missing data</h3></div></div>");
+			html.push("<div class='p deleted'><div class='hdr'><h3>", eso.language["Missing data"], "</h3></div></div>");
 			continue;
 		}
 
@@ -3610,14 +3610,14 @@ bold: function(id) {Conversation.format(id, "bold", "<b>", "</b>");},
 italic: function(id) {Conversation.format(id, "italic", "<i>", "</i>");},
 strikethrough: function(id) {Conversation.format(id, "strikethrough", "<s>", "</s>");},
 header: function(id) {Conversation.format(id, "header", "<h1>", "</h1>");},
-link: function(id) {Conversation.format(id, "link", "<a href='https://example.com'>", "</a>", "https://example.com", "link text");},
+link: function(id) {Conversation.format(id, "link", "<a href='https://example.com'>", "</a>", "https://example.com", eso.language["link text"]);},
 image: function(id) {Conversation.format(id, "image", "<img src='", "'>", "", "https://example.com/image.jpg");},
 video: function(id) {Conversation.format(id, "video", "<video src='", "'>", "", "https://example.com/video.mp4");},
 fixed: function(id) {Conversation.format(id, "fixed", "<pre>", "</pre>");},
 
 // Quotes.
 quote: function(id, name, quote) {
-	Conversation.format(id, "quote", "<blockquote><cite>" + (name ? name : "Name") + "</cite> " + (quote ? quote : ""), "</blockquote>", (!name ? "Name" : null));
+	Conversation.format(id, "quote", "<blockquote><cite>" + (name ? name : eso.language["Name"]) + "</cite> " + (quote ? quote : ""), "</blockquote>", (!name ? eso.language["Name"] : null));
 },
 // Quote a post.
 quotePost: function(postId) {
@@ -3957,9 +3957,9 @@ showUpdatedResults: function(result) {
 	return false;
 },
 
-// View more search results - just search with the "more results" gambit.
+// View more search results - just search with the "limit:100" gambit.
 viewMore: function() {
-	Search.gambit(eso.language["limit:"] + eso.language["100"]);
+	Search.search(Search.currentSearch + (Search.currentSearch ? " + " : "") + eso.language["limit:"] + eso.language["100"]);
 },
 
 // Show new activity - an alias for reperforming the current search.

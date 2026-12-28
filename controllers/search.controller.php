@@ -161,7 +161,7 @@ function init()
  		$_SESSION["search"] = $this->searchString;
 		
 		// Add JavaScript language definitions and variables.
-		$this->eso->addLanguageToJS("Starred", "Unstarred", array("gambits", "member"), array("gambits", "tag:"), array("gambits", "more results"));
+		$this->eso->addLanguageToJS("Starred", "Unstarred", array("gambits", "member"), array("gambits", "tag:"), array("gambits", "limit:"), array("gambits", "100"));
 		$this->eso->addVarToJS("updateCurrentResultsInterval", $config["updateCurrentResultsInterval"]);
 		$this->eso->addVarToJS("checkForNewResultsInterval", $config["checkForNewResultsInterval"]);
 

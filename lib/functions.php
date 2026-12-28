@@ -802,6 +802,22 @@ function writeFile($file, $contents)
 	return true;
 }
 
+// Lock the forum, so that installs, upgrades and config changes can't overlap. The lock lasts until the returned handle is
+// closed or PHP finishes. Unless $wait is true, returns false if something else has the lock.
+function lockForum($wait = false)
+{
+	$file = PATH_CONFIG . "/.lock";
+	if (!($handle = @fopen($file, "c")) and !($handle = @fopen($file, "r"))) return false;
+	return flock($handle, $wait ? LOCK_EX : LOCK_EX | LOCK_NB) ? $handle : false;
+}
+
+// Is the database waiting to be upgraded to this version of the code?
+function upgradePending()
+{
+	global $versions;
+	return @$versions["eso"] != ESO_VERSION or @$versions["esoSchema"] != ESO_VERSION;
+}
+
 // Work out whether a directory and everything in it can be deleted.
 function canDeleteDir($dir)
 {
