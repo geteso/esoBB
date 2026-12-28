@@ -21,7 +21,7 @@ if (!defined("IN_ESO")) exit;
 
 /**
  * Upgrader class: brings a forum's database up to date with the code.
- * $versions["esoSchema"] is the version the database is set up for.
+ * $versions["schema"] is the version the database is set up for.
  */
 class Upgrader extends Database {
 
@@ -52,9 +52,9 @@ function __construct()
 function schemaVersion()
 {
 	global $config, $versions;
-	if (!empty($versions["esoSchema"])) return $versions["esoSchema"];
+	if (!empty($versions["schema"])) return $versions["schema"];
 
-	// Upgraders before 1.0.0e1 didn't save esoSchema, and marked the forum as up to date even if they didn't know how to
+	// Upgraders before 1.0.0e1 didn't save a schema version, and marked the forum as up to date even if they didn't know how to
 	// upgrade it. So if it's marked as a version they couldn't reach, look at the database instead.
 	if (in_array(@$versions["eso"], array("1.0.0a5", "1.0.0b1", "1.0.0b2", "1.0.0b3", "beta-1.0", "1.0.0d1", "1.0.0d2", "1.0.0d3"))) return $versions["eso"];
 	if ($this->numRows("SHOW TABLES LIKE '{$config["tablePrefix"]}logins'") and $this->numRows("SHOW COLUMNS FROM {$config["tablePrefix"]}logins LIKE 'loginId'")) return "1.0.0d3";
@@ -111,7 +111,7 @@ function run()
 protected function saveVersion($version)
 {
 	global $versions;
-	$versions["eso"] = $versions["esoSchema"] = $version;
+	$versions["eso"] = $versions["schema"] = $version;
 	if (!writeConfigFile(PATH_CONFIG."/versions.php", '$versions', $versions)) throw new Exception("config/versions.php is not writeable. Try chmoding the config folder to 777.");
 }
 
@@ -139,10 +139,26 @@ function warning($msg)
 	$this->warnings[] = $msg;
 }
 
+// Move a file, unless it has already been moved. Returns true if it's in its new place.
+function moveFile($from, $to)
+{
+	if (file_exists($to)) return true;
+	if (!file_exists($from)) return false;
+	if (@rename($from, $to) or @copy($from, $to)) return true;
+	@unlink($to);
+	return false;
+}
+
 // 1.0.0 delta 3 -> 1.0.0 epsilon 1
 function upgrade_100e1()
 {
 	global $config;
+
+	// Create the folders that are new in this version, before anything is changed.
+	foreach (array("uploads", "uploads/avatars", "cache", "sessions", "config") as $folder) {
+		if (!prepareFolder(PATH_INSTANCE . "/" . $folder, strpos($folder, "uploads") !== 0))
+			throw new Exception("The $folder folder can't be created or isn't writeable. Create it if it doesn't exist, and try chmoding it to 777.");
+	}
 
 	// Add missing columns if they don't exist. (Only new installs of 1.0.0d3 had disableLinkAlerts, not upgraded forums.)
 	if (!$this->numRows("SHOW COLUMNS FROM {$config["tablePrefix"]}members LIKE 'disableLinkAlerts'"))
@@ -201,6 +217,57 @@ function upgrade_100e1()
 	// Add a column for hidden posts.
 	if (!$this->numRows("SHOW COLUMNS FROM {$config["tablePrefix"]}status LIKE 'hidePosts'"))
 		$this->query("ALTER TABLE {$config["tablePrefix"]}status ADD COLUMN hidePosts text AFTER draft");
+
+	$this->moveUploads();
+}
+
+// Move avatars and the forum's logo, icon and styles into the uploads folder.
+function moveUploads()
+{
+	global $config;
+	$types = "jpe?g|png|gif|webp|svg|ico|css|woff2?|ttf|otf";
+
+	$stuck = false;
+	$avatars = PATH_INSTANCE . "/avatars";
+	foreach (is_dir($avatars) ? scandir($avatars) : array() as $file) {
+		if (preg_match("/\.($types)$/i", $file) and !$this->moveFile("$avatars/$file", PATH_UPLOADS . "/avatars/$file")) $stuck = true;
+	}
+	if ($stuck) $this->warning("Some avatars could not be moved. Please move everything that's left in <code>/avatars</code> to <code>/uploads/avatars</code>.");
+	@unlink("$avatars/g.php");
+	@rmdir($avatars);
+
+	foreach (scandir(PATH_CONFIG) as $file) {
+		if (preg_match("/\.($types)$/i", $file) and !$this->moveFile(PATH_CONFIG . "/$file", PATH_UPLOADS . "/$file"))
+			$this->warning("Your forum could not move <code>/config/" . sanitizeHTML($file) . "</code>. Please move it to <code>/uploads</code>.");
+	}
+
+	$settings = array();
+	foreach (array("forumLogo", "forumIcon", "shortcutIcon") as $key) {
+		if (empty($config[$key]) or strpos($config[$key], "config/") !== 0) continue;
+		$file = basename($config[$key]);
+		$this->moveFile(PATH_INSTANCE . "/" . $config[$key], PATH_UPLOADS . "/$file");
+		$settings[$key] = "uploads/$file";
+	}
+	if ($settings) $this->updateConfig($settings);
+
+	foreach (array("uploads/custom.css", "config/custom.php") as $file) {
+		if (preg_match("/\bconfig\/[\w.-]+\.($types)\b/i", (string)@file_get_contents(PATH_INSTANCE . "/$file")))
+			$this->warning("<code>/$file</code> links to files in the <code>config</code> folder, which have been moved to <code>uploads</code>. Please update the links.");
+	}
+
+	// The sitemap and the web app manifest are kept in the cache folder now.
+	foreach (scandir(PATH_INSTANCE) as $file) {
+		if (preg_match("/^(sitemap(\.general|\.conversations\.\d+)?\.xml(\.gz)?|site\.webmanifest)$/", $file) and !@unlink(PATH_INSTANCE . "/$file"))
+			$this->warning("Your forum could not delete <code>/$file</code>. Please delete it manually.");
+	}
+}
+
+// Change settings in config.php.
+function updateConfig($settings)
+{
+	include PATH_CONFIG . "/config.php";
+	if (!writeConfigFile(PATH_CONFIG . "/config.php", '$config', array_merge($config, $settings))) throw new Exception("config/config.php is not writeable. Try chmoding the config folder to 777.");
+	$GLOBALS["config"] = array_merge($GLOBALS["config"], $settings);
 }
 
 // 1.0.0 delta 2 -> 1.0.0 delta 3

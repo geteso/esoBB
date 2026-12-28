@@ -49,11 +49,10 @@ function checks()
 	
 	// Check file permissions.
 	$fileErrors = array();
-	$filesToCheck = array("", "avatars/", "sessions/", "config/");
+	$filesToCheck = array("", "uploads/", "uploads/avatars/", "cache/", "sessions/", "config/");
 	if (!INSTANCE_MODE) array_push($filesToCheck, "plugins/", "skins/", "install/", "upgrade/");
 	foreach ($filesToCheck as $file) {
-		$path = PATH_INSTANCE . "/" . $file;
-		if ((!file_exists($path) and !@mkdir($path)) or (!is_writable($path) and !@chmod($path, 0777)))
+		if (!prepareFolder(PATH_INSTANCE . "/" . $file, in_array($file, array("cache/", "sessions/", "config/"))))
 			$fileErrors[] = $file ? $file : basename(PATH_INSTANCE) . "/";
 	}
 	if (count($fileErrors)) $fatal[] = array("filePermissionsError", $fileErrors);
@@ -256,12 +255,12 @@ if (!defined("IN_ESO")) exit;
 // $messages["incorrectLogin"]["message"] = "Oops! The login details you entered are incorrect. Did you make a typo?";
 ?>');
 	// Write custom.css and index.html as empty files (if they're not already there.)
-	if (!file_exists(PATH_CONFIG."/custom.css")) writeFile(PATH_CONFIG."/custom.css", "");
+	if (!file_exists(PATH_UPLOADS."/custom.css")) writeFile(PATH_UPLOADS."/custom.css", "");
 	if (!file_exists(PATH_CONFIG."/index.html")) writeFile(PATH_CONFIG."/index.html", "");
 	
 	// Write the versions.php file with the current version.
 	include_once PATH_ROOT."/config.default.php";
-	writeConfigFile(PATH_CONFIG."/versions.php", '$versions', array("eso" => ESO_VERSION, "esoSchema" => ESO_VERSION));
+	writeConfigFile(PATH_CONFIG."/versions.php", '$versions', array("eso" => ESO_VERSION, "schema" => ESO_VERSION));
 	
 	// Write a .htaccess file if they are using friendly URLs (and mod_rewrite).
 	if ($config["useModRewrite"] and !INSTANCE_MODE) {
@@ -284,7 +283,7 @@ Disallow: /online/
 Disallow: /join/
 Disallow: /forgot-password/
 Disallow: /conversation/new/
-Disallow: /site.webmanifest/
+Disallow: /manifest.php
 Sitemap: {$config["baseURL"]}sitemap.php");
 	
 	// Return the administrator's details, so that they can be logged in.

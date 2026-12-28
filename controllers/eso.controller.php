@@ -130,8 +130,8 @@ function init()
 	// Star a conversation if necessary.
 	if (isset($_GET["star"]) and $this->validateToken(@$_GET["token"])) $this->star($_GET["star"]);
 	
-	// If config/custom.css contains something, add it to be included in the page.
-	if (filesize(PATH_CONFIG."/custom.css") > 0) $this->addCSS("config/custom.css");
+	// If uploads/custom.css contains something, add it to be included in the page.
+	if (@filesize(PATH_UPLOADS."/custom.css") > 0) $this->addCSS("uploads/custom.css");
 
 	// Only do the following for non-ajax requests.
 	if (!defined("AJAX_REQUEST")) {
@@ -894,15 +894,15 @@ function getAvatar($memberId, $avatarFormat, $type = false)
 	$avatarFormat = is_string($avatarFormat) ? preg_replace("/[^a-zA-Z0-9]/", "", $avatarFormat) : "";
 	if ($return = $this->callHook("getAvatar", array($memberId, $avatarFormat, $type))) return $return;
 	
-	// If this is a full-sized gif avatar, we need to render it via g.php for security purposes.
-	if ($avatarFormat == "gif" and $type != "thumb" and file_exists(PATH_INSTANCE."/avatars/$memberId.gif")) {
-	 	return "avatars/g.php?id=$memberId";
+	// If this is a full-sized gif avatar, we need to render it via avatar.php for security purposes.
+	if ($avatarFormat == "gif" and $type != "thumb" and file_exists(PATH_UPLOADS."/avatars/$memberId.gif")) {
+	 	return "avatar.php?id=$memberId";
 	}
 	
 	// Otherwise, construct the avatar path from the provided information.
 	elseif ($avatarFormat) {
 		$file = "avatars/$memberId" . ($type == "thumb" ? "_thumb" : "") . ".$avatarFormat";
-		if (file_exists(PATH_INSTANCE . "/" . $file)) return $file;
+		if (file_exists(PATH_UPLOADS . "/" . $file)) return "uploads/$file";
 	}
 	
 	// If the user doesn't have an avatar, return the default one.

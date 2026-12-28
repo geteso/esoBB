@@ -215,7 +215,7 @@ function changeLogo()
 	$allowedTypes = array("image/jpeg", "image/png", "image/gif", "image/pjpeg", "image/x-png", "image/webp");
 	
 	// This is where the forum logo will be saved, suffixed with an extension (eg. .jpg).
-	$logoFile = PATH_CONFIG."/logo";
+	$logoFile = PATH_UPLOADS."/logo";
 	$file = false;
 	$tempFile = false;
 	
@@ -281,7 +281,7 @@ function changeLogo()
 	if ($tempFile) @unlink($file);
 	
 	// Update config with the new logo path.
-	$config["forumLogo"] = "config/" . basename($result["path"]);
+	$config["forumLogo"] = "uploads/" . basename($result["path"]);
 	$this->writeSettingsConfig(array("forumLogo" => $config["forumLogo"]));
 	
 	return true;
@@ -296,7 +296,7 @@ function changeIcon()
 	$allowedTypes = array("image/jpeg", "image/png", "image/gif", "image/pjpeg", "image/x-png", "image/webp");
 	
 	// This is where the forum icon will be saved, suffixed with an extension (eg. .jpg).
-	$iconFile = PATH_CONFIG."/icon";
+	$iconFile = PATH_UPLOADS."/icon";
 	$file = false;
 	$tempFile = false;
 	
@@ -363,7 +363,7 @@ function changeIcon()
 	if ($tempFile) @unlink($file);
 	
 	// Update config with the new icon path.
-	$config["forumIcon"] = "config/" . basename($result["path"]);
+	$config["forumIcon"] = "uploads/" . basename($result["path"]);
 	$this->writeSettingsConfig(array("forumIcon" => $config["forumIcon"]));
 	
 	return true;

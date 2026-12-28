@@ -37,6 +37,7 @@ define("INSTANCE_MODE", PATH_INSTANCE !== PATH_ROOT);
 
 if (!defined("PATH_CONFIG")) define("PATH_CONFIG", PATH_INSTANCE."/config");
 if (!defined("PATH_SESSIONS")) define("PATH_SESSIONS", PATH_INSTANCE."/sessions");
+if (!defined("PATH_CACHE")) define("PATH_CACHE", PATH_INSTANCE."/cache");
 if (!defined("PATH_UPLOADS")) define("PATH_UPLOADS", PATH_INSTANCE."/uploads");
 
 if (!defined("PATH_CONTROLLERS")) define("PATH_CONTROLLERS", PATH_ROOT."/controllers");

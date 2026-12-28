@@ -156,7 +156,7 @@ function confirm($pending)
 	else $lead = "Your forum's files have been updated to esoBB $new, but its database is still set up for $old. Upgrading will bring the database up to date.";
 
 	$this->page(1, "Ready to upgrade", "<p class='lead'>$lead</p>
-<p class='msg info'><strong>Back up your database before you start.</strong> Database changes can't be undone if something goes wrong.</p>
+<p class='msg info'><strong>Back up your database and files before you start.</strong> The changes can't be undone if something goes wrong.</p>
 <ul>
 <li>Visitors will see a \"back in a few minutes\" page until the upgrade is finished.</li>
 <li>Upgrading usually takes a few seconds, but it can take several minutes on a big forum. Keep this page open until it's finished.</li>

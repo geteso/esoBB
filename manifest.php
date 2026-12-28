@@ -40,26 +40,19 @@ else $icon = "{$config["forumIcon"]}";
 
 // If site.webmanifest is recent then we'll just use the cached version.
 // Otherwise, we'll regenerate the manifest.
-$manifestFile = PATH_INSTANCE."/site.webmanifest";
+$manifestFile = PATH_CACHE."/site.webmanifest";
 if (!file_exists($manifestFile) or filemtime($manifestFile) < time() - $config["manifestCacheTime"] - 200) {
-		writeFile($manifestFile,
-		"{
-		\"name\": \"{$config["forumTitle"]}\",
-		\"description\": \"{$config["forumDescription"]}\",
-		\"icons\": [
-		{
-				\"src\": \"{$config["baseURL"]}" . $icon . "\",
-				\"sizes\": \"256x256\"
-		}
-		],
-		\"start_url\": \"{$config["baseURL"]}\",
-		\"display\": \"{$config["manifestDisplay"]}\"
-}");
+	prepareFolder(PATH_CACHE, true);
+	writeFile($manifestFile, json(array(
+		"name" => desanitize($config["forumTitle"]),
+		"description" => desanitize($config["forumDescription"]),
+		"icons" => array(array("src" => $config["baseURL"] . $icon, "sizes" => "256x256")),
+		"start_url" => $config["baseURL"],
+		"display" => $config["manifestDisplay"]
+	)));
 }
 
 header("Content-type: application/manifest+json");
-$handle = fopen($manifestFile, "r");
-echo fread($handle, filesize($manifestFile));
-fclose($handle);
+readfile($manifestFile);
 
 ?>

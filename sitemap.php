@@ -20,7 +20,8 @@
 define("IN_ESO", 1);
 
 /**
- * Sitemap: generates necessary sitemap files and outputs sitemap.xml.
+ * Sitemap: generates the sitemap files and outputs the sitemap index, or
+ * one of the sitemaps that it lists (sitemap.php?part=general|1|2...)
  */
 
 // Include our config files.
@@ -40,31 +41,29 @@ require PATH_LIBRARY."/functions.php";
 
 // If sitemap.xml is recent then we'll just use the cached version.
 // Otherwise, we'll regenerate all the sitemap files.
-$sitemapFile = PATH_INSTANCE."/sitemap.xml";
+$sitemapFile = PATH_CACHE."/sitemap.xml";
+define("ZLIB", extension_loaded("zlib") ? ".gz" : null);
 if (!file_exists($sitemapFile) or filemtime($sitemapFile) < time() - $config["sitemapCacheTime"] - 200) {
 
 	// If there are lots of conversations, this might take a while.
 	set_time_limit(0);
+	prepareFolder(PATH_CACHE, true);
 
 	// Connect to the database.
 	$db = @mysqli_connect($config["mysqlHost"], $config["mysqlUser"], $config["mysqlPass"], $config["mysqlDB"]);
 	mysqli_set_charset($db, $config["characterEncoding"]);
 
-	// Does sitemap.general.xml exist?  If not, create it.
-	if (!file_exists(PATH_INSTANCE."/sitemap.general.xml")) {
-		writeFile(PATH_INSTANCE."/sitemap.general.xml", "<?xml version='1.0' encoding='UTF-8'?><urlset xmlns='http://www.sitemaps.org/schemas/sitemap/0.9'><url><loc>{$config["baseURL"]}</loc><changefreq>hourly</changefreq><priority>1.0</priority></url></urlset>");
-	}
+	writeFile(PATH_CACHE."/sitemap.general.xml", "<?xml version='1.0' encoding='UTF-8'?><urlset xmlns='http://www.sitemaps.org/schemas/sitemap/0.9'><url><loc>{$config["baseURL"]}</loc><changefreq>hourly</changefreq><priority>1.0</priority></url></urlset>");
 
 	// Initiate the counter and some settings.
 	$i = 1;
 	define("URLS_PER_SITEMAP", 40000); // 40,000 almost definitely will not exceed the 10MB sitemap limit.
-	define("ZLIB", extension_loaded("zlib") ? ".gz" : null);
 
 	// Generate conversation sitemap files until we run out of conversations.
 	while (true) {
 
 		// Set the filename with the counter.
-		$filename = PATH_INSTANCE."/sitemap.conversations.$i.xml" . ZLIB;
+		$filename = PATH_CACHE."/sitemap.conversations.$i.xml" . ZLIB;
 
 		// Get the next batch of public conversations from the database.
 		$r = mysqli_query($db, "SELECT conversationId, slug, posts / ((UNIX_TIMESTAMP() - startTime) / 86400) AS postsPerDay, IF(lastActionTime, lastActionTime, startTime) AS lastUpdated, posts FROM {$config["tablePrefix"]}conversations WHERE !private LIMIT " . (($i - 1) * URLS_PER_SITEMAP) . "," . URLS_PER_SITEMAP);
@@ -109,20 +108,29 @@ if (!file_exists($sitemapFile) or filemtime($sitemapFile) < time() - $config["si
 		}
 	}
 
+	// Delete any files left over from when there were more public conversations.
+	for ($j = $i; file_exists(PATH_CACHE."/sitemap.conversations.$j.xml" . ZLIB); $j++) @unlink(PATH_CACHE."/sitemap.conversations.$j.xml" . ZLIB);
+
 	// Now we're gonna generate the sitemap index.
-	$sitemap = "<?xml version='1.0' encoding='UTF-8'?><sitemapindex xmlns='http://www.sitemaps.org/schemas/sitemap/0.9'><sitemap><loc>{$config["baseURL"]}sitemap.general.xml</loc></sitemap>";
+	$sitemap = "<?xml version='1.0' encoding='UTF-8'?><sitemapindex xmlns='http://www.sitemaps.org/schemas/sitemap/0.9'><sitemap><loc>{$config["baseURL"]}sitemap.php?part=general</loc></sitemap>";
 	// For each conversation sitemap that we wrote, up until we break'd, add a <sitemap> entry to the index.
-	for ($j = 1; $j < $i; $j++) $sitemap .= "<sitemap><loc>{$config["baseURL"]}sitemap.conversations.$j.xml" . ZLIB . "</loc><lastmod>" . gmdate("Y-m-d\TH:i:s+00:00") . "</lastmod></sitemap>";
+	for ($j = 1; $j < $i; $j++) $sitemap .= "<sitemap><loc>{$config["baseURL"]}sitemap.php?part=$j</loc><lastmod>" . gmdate("Y-m-d\TH:i:s+00:00") . "</lastmod></sitemap>";
 	$sitemap .= "</sitemapindex>";
 	
 	// And write out.
 	writeFile($sitemapFile, $sitemap);
 }
 
-// Whether we generated new sitemaps or are using a cached version, let's include the sitemap index and serve it as xml.
+// Whether we generated new sitemaps or are using a cached version, let's serve the one that was asked for as xml.
+if (!isset($_GET["part"])) $file = $sitemapFile;
+elseif ($_GET["part"] === "general") $file = PATH_CACHE."/sitemap.general.xml";
+else $file = PATH_CACHE."/sitemap.conversations." . (int)$_GET["part"] . ".xml" . ZLIB;
+if (!file_exists($file)) {
+	header("HTTP/1.1 404 Not Found");
+	exit;
+}
 header("Content-type: text/xml");
-$handle = fopen($sitemapFile, "r");
-echo fread($handle, filesize($sitemapFile));
-fclose($handle);
+if (ZLIB) readgzfile($file);
+else readfile($file);
 
 ?>

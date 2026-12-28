@@ -22,11 +22,11 @@
  * GIF avatar loader: displays an unresized gif with secure headers.
  */
 define("IN_ESO", 1);
-require "../lib/paths.php";
+require "lib/paths.php";
 
 if (!$memberId = (int)@$_GET["id"]) exit;
 $filename = "$memberId.gif";
-$file = PATH_INSTANCE."/avatars/$filename";
+$file = PATH_UPLOADS."/avatars/$filename";
 if (!file_exists($file)) exit;
 header("Content-Type: image/gif");
 header("Content-Description: File Transfer");

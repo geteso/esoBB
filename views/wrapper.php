@@ -53,7 +53,7 @@ if(!defined("IN_ESO"))exit;
 <!-- twitter:description added to head @ conversation.controller, search.controller -->
 
 <!-- Progressive web app -->
-<link rel='manifest' href='site.webmanifest'>
+<link rel='manifest' href='manifest.php'>
 <meta name='format-detection' content='telephone=no'>
 <meta name='apple-mobile-web-app-title' content='<?php echo $config["forumTitle"];?>'>
 <?php if (!empty($config["manifestDisplay"]) and $config["manifestDisplay"] != "browser"): ?>
