@@ -240,8 +240,8 @@ $tagValues[] = "(3, '" . mysqli_real_escape_string($db, $tags["tutorial"]) . "')
 $tagValues[] = "(3, '" . mysqli_real_escape_string($db, $tags["administration"]) . "')";
 $queries[] = "INSERT INTO {$config["tablePrefix"]}tags (conversationId, tag) VALUES " . implode(", ", $tagValues);
 
-// Create login record for root user.
-$preparedQueries[] = array(
+// Create login record for root user, if they're installing from a browser.
+if (isset($_SERVER["REMOTE_ADDR"])) $preparedQueries[] = array(
 	"query" => "INSERT INTO {$config["tablePrefix"]}logins (loginId, cookie, ip, userAgent, memberId, firstTime, lastTime) VALUES (1, NULL, ?, ?, 1, UNIX_TIMESTAMP(), UNIX_TIMESTAMP())",
 	"types" => "ss",
 	"params" => array(loginIp(), loginUserAgent())

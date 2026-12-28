@@ -1,0 +1,568 @@
+#!/usr/bin/env php
+<?php
+/**
+ * This file is part of the esoBB project, a derivative of esoTalk.
+ * It has been modified by several contributors.  (contact@geteso.org)
+ * Copyright (C) 2023 esoTalk, esoBB.  <https://geteso.org>
+ * 
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ * 
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ * 
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ * Command-line tool: checks, installs, upgrades and configures a forum.
+ * Run "bin/eso help" for a list of commands.
+ */
+if (PHP_SAPI != "cli") exit;
+define("IN_ESO", 1);
+
+error_reporting(E_ERROR | E_PARSE | E_CORE_ERROR | E_COMPILE_ERROR | E_USER_ERROR | E_RECOVERABLE_ERROR);
+ini_set("display_errors", "stderr");
+if (ini_get("date.timezone") == "") date_default_timezone_set("GMT");
+if (function_exists("mysqli_report")) mysqli_report(MYSQLI_REPORT_OFF);
+
+// A mistake in how the command was typed.
+class UsageError extends Exception {}
+
+class CommandLine {
+
+const OK = 0;
+const FAILED = 1;
+const BAD_USAGE = 2;
+const UPGRADE_PENDING = 10;
+const NOT_INSTALLED = 11;
+
+var $json = false;
+var $command = "";
+var $args = array();
+var $options = array();
+var $errors = array();
+var $warnings = array();
+
+// Each command's options. The ones that are true take a value.
+var $globalOptions = array("instance" => true, "json" => false, "help" => false);
+var $commands = array(
+	"check" => array(),
+	"install" => array("settings" => true, "title" => true, "description" => true, "base-url" => true, "language" => true, "admin-user" => true, "admin-email" => true, "db-host" => true, "db-user" => true, "db-name" => true, "table-prefix" => true, "confirm-table-prefix" => true, "charset" => true, "storage-engine" => true, "hashing-method" => true, "friendly-urls" => false, "mod-rewrite" => false, "send-email" => false, "smtp-auth" => true, "smtp-host" => true, "smtp-port" => true, "smtp-user" => true),
+	"upgrade" => array("dry-run" => false),
+	"status" => array(),
+	"config" => array("type" => true, "force" => false, "show-secrets" => false)
+);
+
+// The Installer class's name for each of the install options and password variables.
+var $settingNames = array("title" => "forumTitle", "description" => "forumDescription", "base-url" => "baseURL", "language" => "language", "admin-user" => "adminUser", "admin-email" => "adminEmail", "db-host" => "mysqlHost", "db-user" => "mysqlUser", "db-name" => "mysqlDB", "table-prefix" => "tablePrefix", "confirm-table-prefix" => "confirmTablePrefix", "charset" => "characterEncoding", "storage-engine" => "storageEngine", "hashing-method" => "hashingMethod", "friendly-urls" => "friendlyURLs", "mod-rewrite" => "modRewrite", "send-email" => "sendEmail", "smtp-auth" => "smtpAuth", "smtp-host" => "smtpHost", "smtp-port" => "smtpPort", "smtp-user" => "smtpUser");
+var $passwordNames = array("ESO_DB_PASS" => "mysqlPass", "ESO_ADMIN_PASS" => "adminPass", "ESO_SMTP_PASS" => "smtpPass");
+
+// Run a command, print the result, and return the exit code.
+function run($argv)
+{
+	$this->json = in_array("--json", $argv);
+	$data = array();
+	$text = "";
+
+	// Anything that the forum's files print by accident would spoil the output.
+	ob_start();
+	try {
+		$this->parse(array_slice($argv, 1));
+		if (!empty($this->options["help"]) or $this->command == "help") {
+			$exit = self::OK;
+			$text = $this->help();
+		} else {
+			$settings = isset($this->options["settings"]) ? $this->readSettings($this->options["settings"]) : array();
+			$this->loadCode();
+			list($exit, $data, $text) = $this->command == "install" ? $this->install($settings) : $this->{$this->command}();
+		}
+	} catch (UsageError $e) {
+		$exit = self::BAD_USAGE;
+		$this->error($e->getMessage());
+	} catch (Throwable $e) {
+		$exit = self::FAILED;
+		$this->error($e->getMessage());
+	}
+	ob_end_clean();
+
+	if ($this->json) {
+		echo json_encode(array("ok" => !$this->errors, "command" => $this->command, "data" => $data ? $data : new stdClass(), "errors" => $this->errors, "warnings" => $this->warnings), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) . "\n";
+		return $exit;
+	}
+	if ($text !== "") echo "$text\n";
+	foreach ($this->warnings as $v) fwrite(STDERR, "Warning: " . str_replace("\n", "\n  ", $v["message"]) . "\n");
+	foreach ($this->errors as $v) {
+		$option = isset($v["field"]) ? $this->optionFor($v["field"]) : "";
+		fwrite(STDERR, "Error: " . ($option ? "$option: " : "") . str_replace("\n", "\n  ", $v["message"]) . "\n");
+	}
+	if ($exit == self::BAD_USAGE) fwrite(STDERR, "Run \"bin/eso help\" for a list of commands and options.\n");
+	return $exit;
+}
+
+// Work out the command, its arguments and its options.
+function parse($argv)
+{
+	$known = $this->globalOptions;
+	foreach ($this->commands as $options) $known += $options;
+
+	$literal = false;
+	while (($arg = array_shift($argv)) !== null) {
+		if (!$literal and $arg == "--") $literal = true;
+		elseif (!$literal and $arg == "-h") $this->options["help"] = true;
+		elseif (!$literal and substr($arg, 0, 2) == "--") {
+			$parts = explode("=", substr($arg, 2), 2);
+			$name = $parts[0];
+			if (in_array($name, array("db-pass", "admin-pass", "smtp-pass"))) throw new UsageError("Passwords can't be given as options, because other users of this server could see them. Set ESO_" . strtoupper(str_replace("-", "_", $name)) . " instead.");
+			if (!isset($known[$name])) throw new UsageError("There's no option called --$name.");
+			if (!$known[$name]) {
+				$value = isset($parts[1]) ? $this->toBool($parts[1]) : true;
+				if ($value === null) throw new UsageError("--$name must be true or false.");
+			} else {
+				$value = isset($parts[1]) ? $parts[1] : array_shift($argv);
+				if ($value === null) throw new UsageError("--$name needs a value.");
+			}
+			$this->options[$name] = $value;
+		}
+		elseif ($this->command === "") $this->command = $arg;
+		else $this->args[] = $arg;
+	}
+
+	if ($this->command == "help" or !empty($this->options["help"])) return;
+	if ($this->command === "") throw new UsageError("Which command would you like to run?");
+	if (!isset($this->commands[$this->command])) throw new UsageError("There's no command called {$this->command}.");
+	foreach ($this->options as $name => $value) {
+		if (!isset($this->globalOptions[$name]) and !isset($this->commands[$this->command][$name])) throw new UsageError("--$name can't be used with {$this->command}.");
+	}
+	if ($this->args and $this->command != "config") throw new UsageError("{$this->command} doesn't take \"{$this->args[0]}\".");
+}
+
+// Load esoBB's code, for the forum that we're working with.
+function loadCode()
+{
+	$instance = isset($this->options["instance"]) ? $this->options["instance"] : getenv("ESO_INSTANCE");
+	if (isset($this->options["instance"]) or $instance) {
+		if (!is_dir($instance)) throw new UsageError("The data folder \"$instance\" doesn't exist. Create it first, so that it belongs to the right user.");
+		define("PATH_INSTANCE", realpath($instance));
+	}
+	require __DIR__ . "/../lib/paths.php";
+	$this->switchUser();
+
+	global $config, $defaultConfig, $language;
+	require PATH_ROOT . "/config.default.php";
+	require PATH_LIBRARY . "/functions.php";
+	require PATH_LIBRARY . "/database.php";
+	require PATH_LIBRARY . "/install.php";
+	require PATH_LIBRARY . "/upgrade.php";
+	$config = $defaultConfig;
+	include PATH_LANGUAGES . "/English (casual).php";
+}
+
+// The web server needs to be able to write to any files that we make. If we're root, become the user that the forum
+// belongs to (which also means that its config files aren't run as root.)
+function switchUser()
+{
+	if (!function_exists("posix_geteuid")) return;
+	$file = file_exists(PATH_CONFIG . "/config.php") ? PATH_CONFIG . "/config.php" : PATH_INSTANCE;
+	$owner = fileowner($file);
+	$user = posix_getpwuid($owner);
+	$name = $user ? $user["name"] : "user $owner";
+
+	if (posix_geteuid() === 0 and $owner) {
+		if ($user) posix_initgroups($user["name"], $user["gid"]);
+		if (!posix_setgid($user ? $user["gid"] : filegroup($file)) or !posix_setuid($owner)) throw new Exception("Couldn't switch from root to $name, who the forum belongs to.");
+	}
+	elseif (posix_geteuid() === 0) $this->warning("You're root, and so is the owner of " . PATH_INSTANCE . ". The web server might not be able to change files that belong to root.");
+	elseif (posix_geteuid() !== $owner and $this->command != "status" and !($this->command == "config" and @$this->args[0] == "get"))
+		$this->warning("This forum belongs to $name. If the web server can't change the files that this makes, run it as $name instead.");
+}
+
+// Load the settings of a forum that's already installed.
+function loadForum()
+{
+	global $config, $defaultConfig, $versions;
+	if (!file_exists(PATH_CONFIG . "/config.php")) {
+		$installer = new Installer();
+		throw new Exception($installer->isInstalled() ? "config/config.php is missing from " . PATH_INSTANCE . "." : "There's no forum installed in " . PATH_INSTANCE . ".");
+	}
+	include PATH_CONFIG . "/config.php";
+	$config = array_merge($defaultConfig, $config);
+	include PATH_CONFIG . "/versions.php";
+	include PATH_CONFIG . "/skin.php";
+	include PATH_CONFIG . "/plugins.php";
+}
+
+function upgrader()
+{
+	if (!extension_loaded("mysqli")) throw new Exception("PHP's MySQLi extension isn't enabled for the command line.");
+	$upgrader = new Upgrader();
+	if (mysqli_connect_error()) throw new Exception("Couldn't connect to the database: " . mysqli_connect_error());
+	return $upgrader;
+}
+
+// Check whether a forum can be installed on this server.
+function check()
+{
+	$installer = new Installer();
+	$checks = $installer->checks();
+	foreach ($checks["fatal"] as $v) $this->installerError($installer, $v);
+	foreach ($checks["warnings"] as $v) $this->warning($this->toText($installer->errorMessage($v)), $v[0]);
+
+	$data = array("dataFolder" => PATH_INSTANCE, "phpVersion" => PHP_VERSION, "codeVersion" => ESO_VERSION);
+	return array($this->errors ? self::FAILED : self::OK, $data, $this->errors ? "" : "This server can run esoBB " . ESO_VERSION . ". (Checked with the command line's PHP " . PHP_VERSION . ". The web server might use a different one.)");
+}
+
+function install($settings)
+{
+	$installer = new Installer();
+	if ($installer->isInstalled()) {
+		$this->installerError($installer, array("forumAlreadyInstalled"));
+		return array(self::FAILED, array(), "");
+	}
+	if (!file_exists(PATH_ROOT . "/install/queries.php")) throw new Exception("The install folder is missing from " . PATH_ROOT . ".");
+
+	// Options override passwords' variables, which override the settings file, which overrides the web form's defaults.
+	$settings += array("language" => "English (casual)", "mysqlHost" => "localhost", "tablePrefix" => "et_", "characterEncoding" => "utf8mb4", "storageEngine" => "InnoDB", "hashingMethod" => "bcrypt");
+	foreach ($this->passwordNames as $variable => $name) if (getenv($variable) !== false) $settings[$name] = getenv($variable);
+	foreach ($this->settingNames as $option => $name) if (isset($this->options[$option])) $settings[$name] = $this->options[$option];
+	if (!empty($settings["modRewrite"])) $settings["friendlyURLs"] = true;
+
+	$missing = array();
+	foreach (array("forumTitle", "forumDescription", "baseURL", "adminUser", "adminEmail", "mysqlUser", "mysqlDB") as $name) {
+		if (!strlen(trim((string)@$settings[$name]))) $missing[] = "--" . array_search($name, $this->settingNames);
+	}
+	$canAsk = !$this->json && stream_isatty(STDIN);
+	$passwords = array("mysqlPass" => "Database password", "adminPass" => "Administrator password");
+	if (!empty($settings["smtpAuth"])) $passwords["smtpPass"] = "SMTP password";
+	foreach ($passwords as $name => $label) {
+		if (!isset($settings[$name]) and !$canAsk) $missing[] = array_search($name, $this->passwordNames);
+	}
+	if ($missing) throw new UsageError("These are needed to install a forum: " . implode(", ", $missing) . ".");
+	if (!file_exists(PATH_LANGUAGES . "/{$settings["language"]}.php")) throw new UsageError("There's no language pack called \"{$settings["language"]}\".");
+
+	foreach ($passwords as $name => $label) {
+		if (isset($settings[$name])) continue;
+		$settings[$name] = $this->askPassword($label);
+		if ($name == "adminPass") $settings["adminConfirm"] = $this->askPassword("$label again");
+	}
+	if (!isset($settings["adminConfirm"])) $settings["adminConfirm"] = $settings["adminPass"];
+
+	// The installer expects its settings to be sanitized, as they are when they come from the web form.
+	$all = array_merge($this->settingNames, $this->passwordNames);
+	$settings = sanitize(array_merge(array_fill_keys($all, ""), $settings));
+
+	$checks = $installer->checks();
+	foreach ($checks["fatal"] as $v) $this->installerError($installer, $v);
+	foreach ($checks["warnings"] as $v) $this->warning($this->toText($installer->errorMessage($v)), $v[0]);
+	if (!$this->errors) {
+		foreach ($installer->validate($settings) as $field => $v) $this->installerError($installer, $v, $field);
+	}
+	if (!$this->errors) {
+		$result = $installer->install($settings);
+		foreach ($result["errors"] as $v) $this->installerError($installer, $v);
+	}
+	if ($this->errors) return array(self::FAILED, array(), "");
+	removeInstall();
+
+	global $config;
+	$data = array("dataFolder" => PATH_INSTANCE, "baseURL" => $config["baseURL"], "version" => ESO_VERSION, "adminUser" => desanitize($settings["adminUser"]));
+	return array(self::OK, $data, desanitize($settings["forumTitle"]) . " has been installed. Log in as {$data["adminUser"]} at {$data["baseURL"]}");
+}
+
+function upgrade()
+{
+	$this->loadForum();
+	if (!upgradePending()) return array(self::OK, array("from" => ESO_VERSION, "to" => ESO_VERSION, "steps" => array(), "queries" => array()), "The forum is already up to date with esoBB " . ESO_VERSION . ".");
+
+	$upgrader = $this->upgrader();
+	$pending = $upgrader->pending();
+	if (!$pending["ok"]) throw new Exception($this->mismatch($pending));
+	$data = array("from" => $pending["from"], "to" => $pending["to"], "steps" => $this->steps($pending), "queries" => array());
+	$list = $this->describeSteps($pending);
+	if (!empty($this->options["dry-run"])) return array(self::OK, $data, "Would upgrade: $list");
+
+	if (!$this->json) fwrite(STDERR, "Upgrading: $list\n");
+	$result = $upgrader->run();
+	if ($result["running"]) throw new Exception("An upgrade is already running, or the config folder isn't writeable.");
+	$data["queries"] = $result["queries"];
+	foreach ($result["warnings"] as $v) $this->warning($this->toText($v));
+	if (!$result["ok"]) {
+		$this->error($result["error"] . ($result["failedQuery"] ? "\n{$result["failedQuery"]}" : ""));
+		return array(self::FAILED, $data, "");
+	}
+	return array(self::OK, $data, ($result["queries"] ? implode("\n", $result["queries"]) . "\n\n" : "") . "The forum has been upgraded to esoBB " . ESO_VERSION . ".");
+}
+
+function status()
+{
+	global $config, $versions;
+	$installer = new Installer();
+	$data = array("installed" => $installer->isInstalled(), "dataFolder" => PATH_INSTANCE, "codeVersion" => ESO_VERSION);
+	if (!$data["installed"]) return array(self::NOT_INSTALLED, $data, "There's no forum installed in " . PATH_INSTANCE . ".");
+
+	$this->loadForum();
+	$data += array("forumTitle" => desanitize($config["forumTitle"]), "baseURL" => $config["baseURL"], "version" => (string)@$versions["eso"], "upgradePending" => upgradePending(), "steps" => array(), "skin" => $config["skin"], "plugins" => array_values((array)@$config["loadedPlugins"]));
+	$exit = self::OK;
+	$upgrade = "Up to date";
+	if ($data["upgradePending"]) {
+		$exit = self::UPGRADE_PENDING;
+		$upgrade = "Needs to be upgraded";
+		try {
+			$pending = $this->upgrader()->pending();
+			$data["version"] = $pending["from"];
+			$data["steps"] = $this->steps($pending);
+			if ($pending["ok"]) $upgrade .= ": " . $this->describeSteps($pending);
+			else {
+				$exit = self::FAILED;
+				$upgrade = "Can't be upgraded";
+				$this->error($this->mismatch($pending));
+			}
+		} catch (Exception $e) {
+			$this->warning("Couldn't work out which upgrade steps are needed. " . $e->getMessage());
+		}
+	}
+
+	$lines = array("Forum" => $data["forumTitle"], "Address" => $data["baseURL"], "Data folder" => PATH_INSTANCE, "Version" => "{$data["version"]} (code: " . ESO_VERSION . ")", "Status" => $upgrade, "Skin" => $data["skin"], "Plugins" => $data["plugins"] ? implode(", ", $data["plugins"]) : "None");
+	foreach ($lines as $k => $v) $lines[$k] = str_pad("$k:", 14) . $v;
+	return array($exit, $data, implode("\n", $lines));
+}
+
+function config()
+{
+	$action = array_shift($this->args);
+	$count = count($this->args);
+	if ($action == "get" and $count <= 1) return $this->configGet($count ? $this->args[0] : false);
+	if ($action == "set" and $count == 2) return $this->configSet($this->args[0], $this->args[1]);
+	if ($action == "unset" and $count == 1) return $this->configSet($this->args[0], null);
+	throw new UsageError("Use \"config get [key]\", \"config set key value\" or \"config unset key\".");
+}
+
+function configGet($key)
+{
+	global $config;
+	$this->loadForum();
+	if ($key !== false and !array_key_exists($key, $config)) throw new Exception("There's no setting called $key.");
+
+	$data = $key !== false ? array($key => $config[$key]) : $config;
+	foreach ($data as $k => $v) {
+		if (in_array($k, array("forumTitle", "forumDescription"))) $data[$k] = desanitize($v);
+		if (preg_match("/pass$|salt$|secret|token|api_?key/i", $k) and $v and empty($this->options["show-secrets"])) $data[$k] = "********";
+	}
+	if ($key !== false) return array(self::OK, $data, $this->valueText($data[$key]));
+	$lines = array();
+	foreach ($data as $k => $v) $lines[] = "$k = " . $this->valueText($v);
+	return array(self::OK, $data, implode("\n", $lines));
+}
+
+// Change a setting, or remove it from config.php if $value is null.
+function configSet($key, $value)
+{
+	global $config, $defaultConfig;
+	$this->loadForum();
+	if (in_array($key, array("skin", "plugins", "loadedPlugins"))) throw new UsageError("$key can't be changed here, because it's kept in a file of its own. Change it from the forum's dashboard.");
+	if (!preg_match("/^\w[\w.-]*$/", $key)) throw new UsageError("\"$key\" can't be used as the name of a setting.");
+	if ($value !== null) {
+		if (!array_key_exists($key, $defaultConfig) and empty($this->options["force"])) throw new UsageError("esoBB doesn't have a setting called $key. Add --force to save it anyway.");
+		$value = $this->convertValue($key, $value);
+	}
+
+	if (!$lock = lockForum()) throw new Exception("An upgrade is running, or the config folder isn't writeable.");
+	if (!updateConfig(array($key => $value))) throw new Exception("config/config.php isn't writeable.");
+
+	$this->loadForum();
+	if ($value === null and !array_key_exists($key, $config)) return array(self::OK, array($key => null), "$key has been removed.");
+	$this->options["show-secrets"] = false;
+	list($exit, $data, $text) = $this->configGet($key);
+	return array($exit, $data, "$key is now " . ($text === "" ? "blank" : $text));
+}
+
+// Convert a value from the command line into the type that a setting needs.
+function convertValue($key, $value)
+{
+	global $defaultConfig;
+	$default = @$defaultConfig[$key];
+	$type = isset($this->options["type"]) ? $this->options["type"] : (is_bool($default) ? "bool" : (is_int($default) ? "int" : (is_string($default) || $default === null ? "string" : "json")));
+
+	switch ($type) {
+		case "string": break;
+		case "bool":
+			$value = $this->toBool($value);
+			if ($value === null) throw new UsageError("$key must be true or false. To save it as text, add --type=string.");
+			break;
+		case "int":
+			if (!preg_match("/^-?\d+$/", $value)) throw new UsageError("$key must be a whole number. To save it as text, add --type=string.");
+			$value = (int)$value;
+			break;
+		case "json":
+			$value = json_decode($value, true);
+			if ($value === null) throw new UsageError("The value for $key isn't valid JSON.");
+			break;
+		default: throw new UsageError("--type must be string, bool, int or json.");
+	}
+
+	// These would stop the forum from working.
+	if ($key == "baseURL") {
+		if (!preg_match("/^https?:\/\//i", (string)$value) or !filter_var($value, FILTER_VALIDATE_URL)) throw new UsageError("baseURL must be an address that starts with http:// or https://.");
+		if (substr($value, -1) != "/") $value .= "/";
+	}
+	if ($key == "language" and !file_exists(PATH_LANGUAGES . "/$value.php")) throw new UsageError("There's no language pack called \"$value\".");
+
+	return in_array($key, array("forumTitle", "forumDescription")) ? sanitize($value) : $value;
+}
+
+// Read the settings for a new forum from a JSON file.
+function readSettings($file)
+{
+	$contents = @file_get_contents($file);
+	if ($contents === false) throw new UsageError("The settings file \"$file\" can't be read.");
+	$settings = json_decode($contents, true);
+	if (!is_array($settings)) throw new UsageError("The settings file \"$file\" isn't valid JSON.");
+
+	$known = array_merge($this->settingNames, $this->passwordNames);
+	foreach ($settings as $name => $value) {
+		if (!in_array($name, $known, true)) throw new UsageError("There's no setting called \"$name\" for new forums. They are: " . implode(", ", $known) . ".");
+		if (is_array($value)) throw new UsageError("$name must be a single value in the settings file.");
+		if (in_array($name, array("friendlyURLs", "modRewrite", "sendEmail")) and is_string($value)) {
+			$settings[$name] = $value === "" ? false : $this->toBool($value);
+			if ($settings[$name] === null) throw new UsageError("$name must be true or false in the settings file.");
+		}
+		if ($value === null) unset($settings[$name]);
+	}
+	return $settings;
+}
+
+// Ask for a password without showing it as it's typed. The shell puts the terminal back to normal even after Ctrl+C.
+function askPassword($label)
+{
+	fwrite(STDERR, "$label: ");
+	$password = shell_exec('old=$(stty -g) || exit 1; trap \'stty "$old"\' EXIT; trap "exit 1" INT TERM HUP; trap "" TTOU; stty -echo; IFS= read -r password; printf "%s." "$password"');
+	fwrite(STDERR, "\n");
+	if ($password === null or $password === false) throw new Exception("Couldn't ask for a password. Set " . implode(" and ", array_slice(array_keys($this->passwordNames), 0, 2)) . " instead.");
+	return substr($password, 0, -1);
+}
+
+function mismatch($pending)
+{
+	return "The database is set up for esoBB {$pending["from"]}, but there's no way to upgrade it to " . ESO_VERSION . ". The new version might not have finished uploading.";
+}
+
+function steps($pending)
+{
+	$steps = array();
+	$from = $pending["from"];
+	foreach ($pending["steps"] as $step) {
+		$steps[] = array("from" => $from, "to" => $step[1]);
+		$from = $step[1];
+	}
+	return $steps;
+}
+
+function describeSteps($pending)
+{
+	if (!$pending["steps"]) return "nothing to change, only the version needs to be saved";
+	return implode(" -> ", array_merge(array($pending["from"]), array_column($pending["steps"], 1)));
+}
+
+function toBool($text)
+{
+	$text = strtolower($text);
+	if (in_array($text, array("true", "yes", "on", "1"))) return true;
+	return in_array($text, array("false", "no", "off", "0")) ? false : null;
+}
+
+function valueText($value)
+{
+	return is_string($value) ? $value : json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+}
+
+// Turn one of the forum's HTML messages into plain text.
+function toText($html)
+{
+	$text = preg_replace("/<br\s*\/?>|<\/?(p|pre)>/", "\n", $html);
+	return trim(preg_replace("/\s*\n\s*/", "\n", html_entity_decode(strip_tags($text), ENT_QUOTES, "UTF-8")));
+}
+
+// The option that a field with an error is set with.
+function optionFor($field)
+{
+	if ($field == "mysql") return "--db-host, --db-user, --db-name or ESO_DB_PASS";
+	if ($field == "adminConfirm") return "ESO_ADMIN_PASS";
+	$option = array_search($field, $this->settingNames);
+	return $option ? "--$option" : (string)array_search($field, $this->passwordNames);
+}
+
+function installerError($installer, $error, $field = null)
+{
+	$message = $this->toText($installer->errorMessage($error));
+	if ($error[0] == "tablePrefixConflictError") $message = "This database already has another forum's tables in it: " . implode(", ", $error[1]) . ".\nUse a different prefix, or to overwrite them and lose all of their data, add --confirm-table-prefix={$error[2]}.";
+	$this->error($message, $error[0], $field);
+}
+
+function error($message, $code = null, $field = null)
+{
+	$this->errors[] = array_filter(array("code" => $code, "field" => $field, "message" => $message));
+}
+
+function warning($message, $code = null)
+{
+	$this->warnings[] = array_filter(array("code" => $code, "message" => $message));
+}
+
+function help()
+{
+	return "Usage: bin/eso <command> [options]
+
+Commands:
+  check                     Check whether this server can run a forum
+  install                   Install a forum
+  upgrade                   Upgrade a forum to this version of esoBB
+                            (back up its database and files first)
+  status                    Show a forum's version, address, skin and plugins
+  config get [key]          Show one setting, or all of them
+  config set <key> <value>  Change a setting
+  config unset <key>        Remove a setting, so that its default applies
+
+Options for any command:
+  --instance=<folder>       The forum's data folder (default: ESO_INSTANCE,
+                            or the folder that esoBB is in)
+  --json                    Print the result as JSON
+  -h, --help                Show this help
+
+Options for install:
+  --title, --description    The forum's title and description
+  --base-url                The forum's address
+  --language                Its language pack (default: English (casual))
+  --admin-user, --admin-email
+  --db-host (default: localhost), --db-user, --db-name
+  --table-prefix            (default: et_)
+  --confirm-table-prefix    Overwrite the tables that have this prefix
+  --charset, --storage-engine, --hashing-method
+  --friendly-urls           Use addresses like index.php/conversation/1
+  --mod-rewrite             Leave out index.php (needs rewrite rules)
+  --send-email, --smtp-auth=ssl|tls, --smtp-host, --smtp-port, --smtp-user
+  --settings=<file>         Read all of these from a JSON file instead
+  Passwords are read from ESO_DB_PASS, ESO_ADMIN_PASS and ESO_SMTP_PASS. If
+  they aren't set, you'll be asked for them.
+
+Options for upgrade:
+  --dry-run                 Only list the steps
+
+Options for config:
+  --type=string|bool|int|json  How to save the value (default: like the
+                               setting's default value)
+  --force                   Save a setting that esoBB doesn't know
+  --show-secrets            Don't hide passwords
+
+Exit codes: 0 = OK, 1 = error, 2 = the command was typed wrong,
+10 = needs an upgrade (status), 11 = not installed (status)";
+}
+
+}
+
+$commandLine = new CommandLine();
+exit($commandLine->run($argv));

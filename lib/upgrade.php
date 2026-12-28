@@ -248,7 +248,7 @@ function moveUploads()
 		$this->moveFile(PATH_INSTANCE . "/" . $config[$key], PATH_UPLOADS . "/$file");
 		$settings[$key] = "uploads/$file";
 	}
-	if ($settings) $this->updateConfig($settings);
+	if ($settings and !updateConfig($settings)) throw new Exception("config/config.php is not writeable. Try chmoding the config folder to 777.");
 
 	foreach (array("uploads/custom.css", "config/custom.php") as $file) {
 		if (preg_match("/\bconfig\/[\w.-]+\.($types)\b/i", (string)@file_get_contents(PATH_INSTANCE . "/$file")))
@@ -260,14 +260,6 @@ function moveUploads()
 		if (preg_match("/^(sitemap(\.general|\.conversations\.\d+)?\.xml(\.gz)?|site\.webmanifest)$/", $file) and !@unlink(PATH_INSTANCE . "/$file"))
 			$this->warning("Your forum could not delete <code>/$file</code>. Please delete it manually.");
 	}
-}
-
-// Change settings in config.php.
-function updateConfig($settings)
-{
-	include PATH_CONFIG . "/config.php";
-	if (!writeConfigFile(PATH_CONFIG . "/config.php", '$config', array_merge($config, $settings))) throw new Exception("config/config.php is not writeable. Try chmoding the config folder to 777.");
-	$GLOBALS["config"] = array_merge($GLOBALS["config"], $settings);
 }
 
 // 1.0.0 delta 2 -> 1.0.0 delta 3

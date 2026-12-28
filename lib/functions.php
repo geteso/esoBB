@@ -762,14 +762,14 @@ function variableToText($variable, $indent = "")
 		$text .= "array(\n";
 		foreach ($variable as $k => $v) {
 			$text .= $indent;
-			if (!$noKeys) $text .= (is_string($k) ? "\"" . escapeDoubleQuotes($k) . "\"" : $k) . " => ";
+			if (!$noKeys) $text .= (is_string($k) ? variableToText($k) : $k) . " => ";
 			$text .= variableToText($v, "$indent\t") . ",\n";
 		}
 		$text = rtrim($text, ",\n") . "\n" . substr($indent, 1) . ")";
 	}
 	
 	// If the variable is of another type, add its appropriate text representation.
-	elseif (is_string($variable)) $text .= "\"" . escapeDoubleQuotes($variable) . "\"";
+	elseif (is_string($variable)) $text .= "\"" . addcslashes($variable, "\\\"\$") . "\"";
 	elseif (is_bool($variable)) $text .= $variable ? "true" : "false";
 	elseif (is_null($variable)) $text .= "null";
 	elseif (!is_object($variable) and !is_resource($variable)) $text .= $variable;
@@ -854,6 +854,17 @@ function deleteDir($dir)
 	if ($deleted and @rmdir($hidden)) return true;
 	@rename($hidden, $dir);
 	return false;
+}
+
+// Change settings in config.php. A setting that's null is removed, so that its default applies again.
+function updateConfig($settings)
+{
+	include PATH_CONFIG . "/config.php";
+	foreach ($settings as $k => $v) {
+		if ($v === null) unset($config[$k]);
+		else $config[$k] = $v;
+	}
+	return writeConfigFile(PATH_CONFIG . "/config.php", '$config', $config);
 }
 
 // Make sure that a folder exists and is writeable. If it's private, stop Apache from serving its files.

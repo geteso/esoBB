@@ -35,6 +35,18 @@ function isInstalled()
 	return file_exists(PATH_CONFIG."/config.php") or file_exists(PATH_CONFIG."/lock.php");
 }
 
+// Turn an error into HTML.
+function errorMessage($error)
+{
+	global $language;
+	$key = array_shift($error);
+	$message = $language["install"][$key];
+	foreach ($error as $k => $v) $error[$k] = sanitizeHTML(is_array($v) ? implode(", ", $v) : $v);
+	if ($key == "mysqlConnectionError") return "$message<br/> $error[0]";
+	if ($key == "characterEncodingInvalid") return "$message $error[0]";
+	return $error ? vsprintf($message, $error) : $message;
+}
+
 // Check whether a forum can be installed on this server.
 function checks()
 {
@@ -50,7 +62,9 @@ function checks()
 	// Check file permissions.
 	$fileErrors = array();
 	$filesToCheck = array("", "uploads/", "uploads/avatars/", "cache/", "sessions/", "config/");
-	if (!INSTANCE_MODE) array_push($filesToCheck, "plugins/", "skins/", "install/", "upgrade/");
+	if (!INSTANCE_MODE) {
+		foreach (array("plugins/", "skins/", "install/", "upgrade/") as $file) if (is_dir(PATH_ROOT . "/" . $file)) $filesToCheck[] = $file;
+	}
 	foreach ($filesToCheck as $file) {
 		if (!prepareFolder(PATH_INSTANCE . "/" . $file, in_array($file, array("cache/", "sessions/", "config/"))))
 			$fileErrors[] = $file ? $file : basename(PATH_INSTANCE) . "/";
