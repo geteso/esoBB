@@ -55,9 +55,14 @@ function init()
 	$this->callHook("init");
 	
 	// Work out the current section. Use the first section (Dashboard) by default.
+	if (!$this->eso->user["admin"]) {
+		foreach (array_diff(array_keys($this->sections), $this->defaultSections) as $id)
+			if (empty($this->sections[$id]["moderators"])) unset($this->sections[$id]);
+	}
+	
  	$this->section = defined("AJAX_REQUEST") ? @$_GET["section"] : @$_GET["q2"];
-	reset($this->sections);
-	if (!array_key_exists($this->section, $this->sections)) $this->section = key($this->sections);
+	if (!array_key_exists($this->section, $this->sections)) $this->section = "dashboard";
+	$this->title = $this->sections[$this->section]["title"];
 	
 	// Call the current section's initilization function.
 	return call_user_func_array($this->sections[$this->section]["initFunction"], array(&$this));
@@ -101,7 +106,8 @@ function dashboardAjax(&$adminController)
  	switch (@$_POST["action"]) {
  		case "checkForUpdates":
  			if ($this->eso->user["memberId"] == $config["rootAdmin"]
-				and ($latestVersion = $this->eso->checkForUpdates()))
+				and $this->eso->validateToken(@$_POST["token"])
+				and ($latestVersion = $this->eso->checkForUpdates(trim((string)@$_POST["latestVersion"]))))
  					return $this->eso->htmlMessage("updatesAvailable", $latestVersion);
  	}
 }
@@ -377,9 +383,9 @@ function writeSettingsConfig($newConfigElements)
 	$config = array_merge($config, $newConfigElements);
 }
 
-function addSection($id, $title, $initFunction, $ajaxFunction = false, $position = false)
+function addSection($id, $title, $initFunction, $ajaxFunction = false, $position = false, $moderators = false)
 {
-	addToArrayString($this->sections, $id, array("title" => $title, "initFunction" => $initFunction, "ajaxFunction" => $ajaxFunction), $position);
+	addToArrayString($this->sections, $id, array("title" => $title, "initFunction" => $initFunction, "ajaxFunction" => $ajaxFunction, "moderators" => $moderators), $position);
 }
 
 function languagesInit()
@@ -602,7 +608,7 @@ function pluginsInit(&$adminController)
 		$this->plugins[$id]["dir"] = $dir;
 		$this->plugins[$id]["deletable"] = !$plugin["loaded"] && !empty($config["uploadPackages"]) && !is_link("plugins/$dir") && !isset($required[$dir]);
 		$this->plugins[$id]["deleteSettings"] = file_exists(PATH_CONFIG . "/" . sanitizeFileName($id) . ".php");
-		$this->plugins[$id]["deleteData"] = isset($versions[$id]) && $uninstall->getDeclaringClass()->getName() != "Plugin";
+		$this->plugins[$id]["deleteData"] = isset($versions["plugins"][$id]) && $uninstall->getDeclaringClass()->getName() != "Plugin";
 	}
 
 	if (defined("AJAX_REQUEST")) return;
@@ -652,7 +658,7 @@ function deletePlugin($id, $deleteData = false)
 			$this->eso->message("pluginCannotBeDeleted", false, array($plugin["name"], $messages[$msg]["message"]));
 			return false;
 		}
-		unset($versions[$id]);
+		unset($versions["plugins"][$id]);
 		writeConfigFile(PATH_CONFIG."/versions.php", '$versions', $versions);
 	}
 	if ($deleteSettings) @unlink(PATH_CONFIG . "/" . sanitizeFileName($id) . ".php");

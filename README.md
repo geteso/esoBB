@@ -29,8 +29,9 @@ To run the esoBB forum software, you will need:
 4. [MySQL](https://www.mysql.com/) 5.6+ or [MariaDB](https://mariadb.org/) 10+ (latest version recommended).
 
 The following PHP features are not required, however they are utilized if enabled:
-1. `PCRE` or `PCRE2` (strongly encouraged - enabled by default in PHP), and;
-2. `allow_url_fopen` (optional - can be used in My settings for remote avatar uploads, but usually disabled in the PHP environments of most third-party hosting services).
+1. `PCRE` or `PCRE2` (strongly encouraged - enabled by default in PHP);
+2. `allow_url_fopen` (optional - can be used in My settings for remote avatar uploads, but usually disabled in the PHP environments of most third-party hosting services), and;
+3. `zlib` (optional - used to export and import forums, and to upload plugins and skins).
 
 ## Dependencies
 The esoBB forum software depends on the following third-party libraries (vendor).

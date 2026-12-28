@@ -365,13 +365,7 @@ function validateInfo()
 // Turn one of the Installer class's errors into HTML.
 function errorMessage($error)
 {
-	global $language;
-	$key = array_shift($error);
-	$message = $language["install"][$key];
-	foreach ($error as $k => $v) $error[$k] = sanitizeHTML(is_array($v) ? implode(", ", $v) : $v);
-	if ($key == "mysqlConnectionError") return "$message<br/> $error[0]";
-	if ($key == "characterEncodingInvalid") return "$message $error[0]";
-	return $error ? vsprintf($message, $error) : $message;
+	return $this->installer->errorMessage($error);
 }
 
 // Redirect to a specific step.

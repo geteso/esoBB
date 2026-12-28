@@ -42,7 +42,7 @@ require PATH_LIBRARY."/classes.php";
 require PATH_LIBRARY."/install.php";
 
 // Define the session save path.
-if (!is_dir(PATH_SESSIONS)) @mkdir(PATH_SESSIONS, 0755, true);
+prepareFolder(PATH_SESSIONS, true);
 session_save_path(PATH_SESSIONS);
 ini_set('session.gc_probability', 1);
 

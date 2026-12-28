@@ -339,7 +339,7 @@ blockquote p {margin-bottom:.75em}
 #settingsAvatar li:last-child {margin-top:-28px}
 #settingsOther label {width:32em}
 .hidden#settingsOther, .hidden#settingsSessions, .hidden#settingsPassword {margin-bottom:5px; padding-bottom:0}
-#logOutOtherSessions {padding:10px 0 0; border-bottom:none}
+#logOutOtherSessions {padding:10px 0 0; border-bottom:none; background:none; box-shadow:none}
 @media only screen and (max-width:870px) {
 #settingsAvatar li:last-child {margin-top:0}
 }

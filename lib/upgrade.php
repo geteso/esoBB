@@ -25,13 +25,16 @@ if (!defined("IN_ESO")) exit;
  */
 class Upgrader extends Database {
 
+// The types of files that can be in the uploads folder.
+const UPLOADS = "jpe?g|png|gif|webp|svg|ico|css|woff2?|ttf|otf";
+
 var $queries = array();
 var $warnings = array();
 var $failedQuery;
 
 // Each version's upgrade function, and the version it leads to. Every release needs a step here, even if its database
 // hasn't changed (in which case the function is false).
-var $steps = array(
+static $steps = array(
 	"1.0.0a5" => array("upgrade_100b1", "1.0.0b1"),
 	"1.0.0b1" => array("upgrade_100b2", "1.0.0b2"),
 	"1.0.0b2" => array("upgrade_100b3", "1.0.0b3"),
@@ -64,14 +67,28 @@ function schemaVersion()
 	return "beta-1.0";
 }
 
-// List the steps that need to be run. If they don't lead to this version of the code, "ok" is false.
+// Get the plugins' versions. Before 1.0.0e1, they were next to the forum's.
+function pluginVersions()
+{
+	global $versions;
+	if (is_array(@$versions["plugins"])) return $versions["plugins"];
+	return array_diff_key((array)$versions, array("eso" => "", "schema" => ""));
+}
+
+// List the steps that need to be run.
 function pending()
 {
-	$from = $to = $this->schemaVersion();
+	return self::route($this->schemaVersion());
+}
+
+// List the steps from another version to this one. If they don't lead to this version of the code, "ok" is false.
+static function route($from)
+{
+	$to = $from;
 	$steps = array();
-	while ($to != ESO_VERSION and isset($this->steps[$to])) {
-		$steps[] = $this->steps[$to];
-		$to = $this->steps[$to][1];
+	while ($to != ESO_VERSION and isset(self::$steps[$to])) {
+		$steps[] = self::$steps[$to];
+		$to = self::$steps[$to][1];
 	}
 	return array("ok" => $to == ESO_VERSION, "from" => $from, "to" => $to, "steps" => $steps);
 }
@@ -152,7 +169,7 @@ function moveFile($from, $to)
 // 1.0.0 delta 3 -> 1.0.0 epsilon 1
 function upgrade_100e1()
 {
-	global $config;
+	global $config, $versions;
 
 	// Create the folders that are new in this version, before anything is changed.
 	foreach (array("uploads", "uploads/avatars", "cache", "sessions", "config") as $folder) {
@@ -185,6 +202,10 @@ function upgrade_100e1()
 		$this->query("ALTER TABLE {$config["tablePrefix"]}members ADD INDEX members_lastSeen (lastSeen)");
 	if (!$this->numRows("SHOW INDEX FROM {$config["tablePrefix"]}conversations WHERE Key_name='conversations_private_posts'"))
 		$this->query("ALTER TABLE {$config["tablePrefix"]}conversations ADD INDEX conversations_private_posts (private, posts)");
+	if (!$this->numRows("SHOW INDEX FROM {$config["tablePrefix"]}tags WHERE Key_name='tags_tag'"))
+		$this->query("ALTER TABLE {$config["tablePrefix"]}tags ADD INDEX tags_tag (tag)");
+
+	$versions = array("eso" => $versions["eso"], "schema" => $versions["schema"], "plugins" => $this->pluginVersions());
 
 	// Lock the installer from outside of the install directory.
 	if (!file_exists(PATH_CONFIG."/lock.php")) writeConfigFile(PATH_CONFIG."/lock.php", '$installed', time());
@@ -196,6 +217,11 @@ function upgrade_100e1()
 			$config["loadedPlugins"][] = "Feeds";
 			writeConfigFile(PATH_CONFIG."/plugins.php", '$config["loadedPlugins"]', $config["loadedPlugins"]);
 		}
+	}
+
+	if ($config["cookieName"] === "") {
+		$config["cookieName"] = generateCookieName(desanitize($config["forumTitle"]));
+		if (!updateConfig(array("cookieName" => $config["cookieName"]))) throw new Exception("config/config.php is not writeable. Try chmoding the config folder to 777.");
 	}
 
 	$column = $this->fetchAssoc($this->query("SHOW COLUMNS FROM {$config["tablePrefix"]}logins LIKE 'cookie'"));
@@ -225,7 +251,7 @@ function upgrade_100e1()
 function moveUploads()
 {
 	global $config;
-	$types = "jpe?g|png|gif|webp|svg|ico|css|woff2?|ttf|otf";
+	$types = self::UPLOADS;
 
 	$stuck = false;
 	$avatars = PATH_INSTANCE . "/avatars";
@@ -248,7 +274,7 @@ function moveUploads()
 		$this->moveFile(PATH_INSTANCE . "/" . $config[$key], PATH_UPLOADS . "/$file");
 		$settings[$key] = "uploads/$file";
 	}
-	if ($settings) $this->updateConfig($settings);
+	if ($settings and !updateConfig($settings)) throw new Exception("config/config.php is not writeable. Try chmoding the config folder to 777.");
 
 	foreach (array("uploads/custom.css", "config/custom.php") as $file) {
 		if (preg_match("/\bconfig\/[\w.-]+\.($types)\b/i", (string)@file_get_contents(PATH_INSTANCE . "/$file")))
@@ -260,14 +286,6 @@ function moveUploads()
 		if (preg_match("/^(sitemap(\.general|\.conversations\.\d+)?\.xml(\.gz)?|site\.webmanifest)$/", $file) and !@unlink(PATH_INSTANCE . "/$file"))
 			$this->warning("Your forum could not delete <code>/$file</code>. Please delete it manually.");
 	}
-}
-
-// Change settings in config.php.
-function updateConfig($settings)
-{
-	include PATH_CONFIG . "/config.php";
-	if (!writeConfigFile(PATH_CONFIG . "/config.php", '$config', array_merge($config, $settings))) throw new Exception("config/config.php is not writeable. Try chmoding the config folder to 777.");
-	$GLOBALS["config"] = array_merge($GLOBALS["config"], $settings);
 }
 
 // 1.0.0 delta 2 -> 1.0.0 delta 3
@@ -388,7 +406,7 @@ function upgrade_100d1()
 	// Add the salt column to the members table and populate it with the configured salt.
 	if (!$this->numRows("SHOW COLUMNS FROM {$config["tablePrefix"]}members LIKE 'salt'")) {
 		$this->query("ALTER TABLE {$config["tablePrefix"]}members ADD COLUMN salt char(64) NOT NULL AFTER password");
-		$this->query("UPDATE {$config["tablePrefix"]}members SET salt='{$config["salt"]}'");
+		$this->query("UPDATE {$config["tablePrefix"]}members SET salt='" . $this->escape((string)@$config["salt"]) . "'");
 	}
 
 	// Add a constraint to salt in the members table.
