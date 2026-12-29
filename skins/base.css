@@ -214,7 +214,7 @@ small.tags:empty {margin:0}
 .pg.rail a.last {position:relative}
 .pg.rail a.last.replyWaiting::before {content:''; position:absolute; top:2px; right:2px; width:5px; height:5px; border-radius:50%; background:#0b2}
 .railTip {visibility:hidden; position:absolute; transform:translateY(-50%); white-space:nowrap; padding:0 6px; line-height:20px; font-size:95%; pointer-events:none}
-#cRail:hover .railTip, #cRail.dragging .railTip, #cRail.scrolling .railTip {visibility:visible}
+#cRail.tipOutside:hover .railTip, #cRail.tipOutside.dragging .railTip, #cRail.tipOutside.scrolling .railTip {visibility:visible}
 #cContent.railLeft .railTip, #cContent.railRight #cRail.tipOutside .railTip {left:100%; right:auto; margin:0 0 0 6px}
 #cContent.railRight .railTip, #cContent.railLeft #cRail.tipOutside .railTip {right:100%; left:auto; margin:0 6px 0 0}
 
@@ -252,8 +252,8 @@ hr {display:none}
 #cPosts p:empty {display:none}
 .deleted .hdr, .hiddenPost .hdr {margin:0}
 .p.deleted .hdr, .p.hiddenPost .hdr {box-shadow:none}
-.p.hiddenPost.joinAbove {margin-top:-10px}
-.p.hiddenPost.joinBelow {margin-bottom:0}
+.p.deleted.joinAbove, .p.hiddenPost.joinAbove {margin-top:-10px}
+.p.deleted.joinBelow, .p.hiddenPost.joinBelow {margin-bottom:0}
 .p .hdr .showHide {padding-top:1px; margin-top:-1px; margin-bottom:-3px}
 .p .hdr .showHide.onLeft {float:left; margin-right:7px}
 .p .hdr .showHide.onRight {float:right; margin-left:.28em}
@@ -301,7 +301,10 @@ hr {display:none}
 #bar .dropdownMenu a .button, #ftr .bar .dropdownMenu a .button {width:100%; margin-bottom:0; box-sizing:border-box; height:20px}
 .dropdownMenu .dropdown.flyLeft > .dropdownMenu {margin-top: -1px !important; margin-left: 1px !important}
 .dropdownMenu .dropdown.flyRight > .dropdownMenu {margin-top: -1px !important; margin-left: -1px !important}
+#ftr .bar .dropdownMenu a .button {text-align:left}
 #bar .dropdownMenu .dropdown > .dropdownMenu, #ftr .bar .dropdownMenu .dropdown > .dropdownMenu {margin-top:0!important; margin-left:0!important}
+#bar .dropdownMenu .dropdown > .dropdownToggle .button, #ftr .bar .dropdownMenu .dropdown > .dropdownToggle .button {padding-right:12px}
+#bar .dropdown.alignRight > .dropdownMenu .dropdown > .dropdownToggle .button, #ftr .bar .dropdown.alignRight > .dropdownMenu .dropdown > .dropdownToggle .button {padding-left:12px; padding-right:0}
 
 /* Formatting checkbox */
 .formattingCheckbox {font-size:90%!important; display:inline-table!important; margin-left:0!important}
@@ -382,6 +385,7 @@ blockquote p {margin-bottom:.75em}
 .list > .enabled .hdr > strong, .list > .current .hdr > strong {font-weight:bold}
 .list .hdr > small {margin-left:10px; line-height:1.5}
 .list .hdr .controls a {margin-bottom:0}
+.list .hdr .showHide {float:left; margin-right:2px}
 .list .details {padding:5px 20px; margin-top:5px}
 .list.grid > li {float:left; width:50%; max-width:375px; padding:10px 10px 5px; box-sizing:border-box}
 .list.grid .hdr > strong {margin-left:0}
@@ -593,7 +597,7 @@ ul.fl, ul.fr {white-space:nowrap}
 #sconvo .hdr {min-height:16px}
 .p .controls .formattingButtons {white-space:normal}
 #cPosts .p .hdr .controls:not(:empty) {float:none; clear:left; position:relative; overflow:overlay; margin:5px -5px -7px -10px; padding-top:4px; padding-bottom:4px}
-#cPosts .p .hdr .controls > a:first-child, #cPosts .deleted .hdr .controls span:first-child {margin-left:5px}
+#cPosts .p .hdr .controls > a:first-child, #cPosts .p .hdr .controls > .dropdown:first-child > .dropdownToggle, #cPosts .deleted .hdr .controls span:first-child {margin-left:5px}
 #cPosts .p .hdr .controls .dropdown.alignRight > .dropdownMenu {text-align:left}
 #cPosts .p .hdr .controls .dropdown.alignRight > .dropdownMenu .button {-webkit-box-pack:start; -ms-flex-pack:start; justify-content:flex-start}
 #cPosts .p .hdr .controls .formattingButtons {margin-left:5px; margin-right:5px}
@@ -603,7 +607,7 @@ ul.fl, ul.fr {white-space:nowrap}
 .p .hdr .pInfo::-webkit-scrollbar, #reply .controls::-webkit-scrollbar {display:none}
 #reply .formattingButtons {margin:0}
 .formattingCheckbox {clear:left; float:left; margin-bottom:3px}
-.formattingCheckbox + .formattingCheckbox {clear:none; margin-left:12px!important}
+.formattingCheckbox + .formattingCheckbox {clear:none; margin-left:6px!important}
 #cPosts .p .hdr .controls .formattingCheckbox {padding-left:5px}
 #cPosts .p .hdr .controls .formattingCheckbox + .formattingCheckbox {padding-left:0}
 .p.deleted .body, .p.hiddenPost .body {margin-top:5px}

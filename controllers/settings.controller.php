@@ -643,10 +643,7 @@ function htmlSession($session)
 	if ($ip) $copy[300] = "<a href='#' onclick='return Settings.copySessionDetail($id, \"ip\")'>{$language["IP address"]}</a>";
 	$actions = array(100 => $this->eso->htmlDropdown("copy text", $copy, array("align" => "right")));
 	if (!$current) $actions[200] = "<a href='" . makeLink("settings", "?logOutSession=$id", "&token={$_SESSION["token"]}") . "' onclick='return Settings.logOutSession($id)'>{$language["log out session"]}</a>";
-	$controls = array(
-		100 => "<a href='#' id='session-$id-toggle' onclick='return Settings.toggleSession($id)'>{$language["show"]}</a>",
-		"actions" => $actions
-	);
+	$controls = array("actions" => $actions);
 	$this->callHook("getSessionControls", array($session, &$controls));
 
 	$details = array();
@@ -662,6 +659,7 @@ function htmlSession($session)
 
 	return "<li id='session-$id'" . ($current ? " class='current'" : "") . ">
 <div class='hdr'>
+<div class='controls showHide'><a href='#' id='session-$id-toggle' class='showLink' title='{$language["show"]}' onclick='return Settings.toggleSession($id)'></a></div>
 <div class='controls'>" . $this->eso->htmlControls($controls, array("align" => "right")) . "</div>
 <strong>$title</strong>
 <small>#$id" . ($current ? " {$language["(this device)"]}" : "") . "</small>

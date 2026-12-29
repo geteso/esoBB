@@ -265,15 +265,10 @@ function init()
 			$this->eso->addToBar("right", "<form action='" . curLink() . "' method='post' id='displayAvatars'><div><input type='hidden' name='token' value='{$_SESSION["token"]}'/>{$language["Display avatars"]}<select onchange='Conversation.changeAvatarAlignment(this.value)' name='avatarAlignment'>$avatarAlignmentOptions</select> <noscript><div style='display:inline'>" . $this->eso->skin->button(array("value" => $language["Save changes"])) . "</div></noscript></div></form>", 100);
 		}
 
-		// Add links to the bar.
-		// Add the sticky/unsticky link if the user has permission.
-		if ($this->canSticky() === true) $this->eso->addToBar("right", "<a href='" . makeLink($this->conversation["id"], $this->conversation["slug"], "?toggleSticky", $this->startFrom ? "&start=$this->startFrom" : "", "&token={$_SESSION["token"]}") . "' onclick='Conversation.toggleSticky();return false'><span class='button buttonSmall'><input type='submit' id='stickyLink' value='" . $language[in_array("sticky", $this->conversation["labels"]) ? "Unsticky" : "Sticky"] . "'></span></a>", 400);
-		
-		// Add the lock/unlock link if the user has permission.
-		if ($this->canLock() === true) $this->eso->addToBar("right", "<a href='" . makeLink($this->conversation["id"], $this->conversation["slug"], "?toggleLock", $this->startFrom ? "&start=$this->startFrom" : "", "&token={$_SESSION["token"]}") . "' onclick='Conversation.toggleLock();return false'><span class='button buttonSmall'><input type='submit' id='lockLink' value='" . $language[$this->conversation["locked"] ? "Unlock" : "Lock"] . "'></span></a>", 300);
-		
-		// Add the delete conversation link if the user has permission.
-		if ($this->canDeleteConversation() === true) $this->eso->addToBar("right", "<a href='" . makeLink($this->conversation["id"], $this->conversation["slug"], "?delete", "&token={$_SESSION["token"]}") . "' onclick='return Conversation.deleteConversation()'><span class='button buttonSmall'><input type='submit' value='{$language["Delete conversation"]}'></span></a>", 200);
+		// Add the conversation's menu to the bar.
+		$menu = $this->getConversationMenu();
+		$this->callHook("getConversationControls", array(&$menu));
+		if ($menu) $this->eso->addToBar("right", $menu, 400);
 		
 		// Update the user's last action.
 		$this->updateLastAction();
@@ -452,7 +447,8 @@ function ajax()
 			$postId = (int)@$_POST["postId"];
 			$conversationId = $this->eso->db->fetchOne("SELECT conversationId FROM {$config["tablePrefix"]}posts WHERE postId=?", "i", $postId);
 			if (!$conversationId || !$this->conversation = $this->getConversation($conversationId)) return;
-			$this->deletePost($postId);
+			
+			if ($this->deletePost($postId)) return $this->getPosts(array("postIds" => $postId), true);
 			break;
 			
 		// Restore a post.
@@ -574,6 +570,19 @@ function ajax()
 					"member" => desanitize($member) . " - [post:$postId]",
 					"content" => desanitize($this->formatForEditing($this->removeQuotes($content))),
 				);
+			}
+			break;
+
+		// Get the unformatted content of a post for copying.
+		case "getPostText":
+			$postId = (int)@$_POST["postId"];
+			$conversationId = $this->eso->db->fetchOne("SELECT conversationId FROM {$config["tablePrefix"]}posts WHERE postId=?", "i", $postId);
+			if (!$conversationId || !$this->conversation = $this->getConversation($conversationId)) return;
+			$row = $this->eso->db->fetchRowPrepared("SELECT p.memberId, account, deleteMember, content FROM {$config["tablePrefix"]}posts p INNER JOIN {$config["tablePrefix"]}members USING (memberId) WHERE postId=?", "i", $postId);
+			if ($row) {
+				list($memberId, $account, $deleteMember, $content) = $row;
+				if ($deleteMember and ($message = $this->canEditPost($postId, $memberId, $account, $deleteMember)) !== true) $this->eso->message($message);
+				else return desanitize($this->formatForEditing($content));
 			}
 			break;
 
@@ -826,6 +835,8 @@ function getPosts($criteria = array(), $display = false)
 	// The posts the user has hidden in this conversation.
 	$hidePosts = $this->rememberHidePosts() ? array_filter(explode(",", (string)@$this->conversation["hidePosts"])) : array();
 
+	$canReply = $this->canReply() === true;
+
 	// Loop through the posts and compile them into an array.
 	while ($post = $this->eso->db->fetchAssoc($result)) {
 		
@@ -870,7 +881,13 @@ function getPosts($criteria = array(), $display = false)
 		// If this is a deleted post and we're showing it, include the post content in the array.
 		if ($post["deleteMember"] and $this->showingDeletedPost == $post["id"]) $posts[$k]["body"] = $post["content"];
 		
+		$posts[$k]["controls"]["more"] = $this->getPostMenu($posts[$k]);
+		
 		$this->callHook("getPost", array(&$posts[$k], $post));
+		
+		$controls = $posts[$k]["controls"];
+		if (count($controls) == 1 and !empty($controls["more"]) and !$posts[$k]["canEdit"] and ($post["deleteMember"] or !$canReply)) $controls = array("actions" => $controls["more"]);
+		$posts[$k]["controls"] = array_filter(array($this->eso->htmlControls($controls, array("align" => "right"))));
 		
 		if (!empty($posts[$k]["hidden"]) and $this->showingHiddenPost != $post["id"]) $posts[$k]["body"] = "";
 
@@ -880,6 +897,50 @@ function getPosts($criteria = array(), $display = false)
 	$this->callHook("afterGetPosts", array(&$posts));
 
 	return $posts;
+}
+
+// Get the items in the conversation's menu in the bar.
+function getConversationMenu()
+{
+	global $language;
+	if (!$this->eso->user) return array();
+	$id = $this->conversation["id"];
+	$slug = $this->conversation["slug"];
+	$start = $this->startFrom ? "&start=$this->startFrom" : "";
+	$token = "&token={$_SESSION["token"]}";
+	
+	$menu = array(100 => array("Copy text" => array(
+		100 => $this->eso->htmlButton("#", $language["Conversation ID"], array("onclick" => "return copyText(\"$id\")")),
+		200 => $this->eso->htmlButton("#", $language["Conversation title"], array("onclick" => "return Conversation.copyTitle()")),
+		300 => $this->eso->htmlButton(makeLink($id, $slug), $language["Permalink"], array("onclick" => "return copyText(this.href)"))
+	)));
+	if ($this->canLock() === true) $menu[200] = "<a href='" . makeLink($id, $slug, "?toggleLock", $start, $token) . "' onclick='Conversation.toggleLock();return false'><span class='button buttonSmall'><input type='submit' id='lockLink' value='" . $language[$this->conversation["locked"] ? "Unlock" : "Lock"] . "'></span></a>";
+	if ($this->canSticky() === true) $menu[300] = "<a href='" . makeLink($id, $slug, "?toggleSticky", $start, $token) . "' onclick='Conversation.toggleSticky();return false'><span class='button buttonSmall'><input type='submit' id='stickyLink' value='" . $language[in_array("sticky", $this->conversation["labels"]) ? "Unsticky" : "Sticky"] . "'></span></a>";
+	if ($this->canDeleteConversation() === true) $menu[400] = $this->eso->htmlButton(makeLink($id, $slug, "?delete", $token), $language["Delete conversation"], array("onclick" => "return Conversation.deleteConversation()"));
+	
+	return $menu;
+}
+
+// Get the items in a post's "more" menu.
+function getPostMenu($post)
+{
+	global $language;
+	$id = $post["id"];
+	$deleted = !empty($post["deleteMember"]);
+	if (!$this->eso->user or ($deleted and !$post["canEdit"] and !$post["canDelete"])) return array();
+	
+	$copy = array(100 => "<a href='#' onclick='return copyText(\"$id\")'>{$language["post ID"]}</a>");
+	if (!$deleted or $post["canEdit"]) $copy[200] = "<a href='#' onclick='return Conversation.copyPostText($id)'>{$language["post text"]}</a>";
+	$copy[300] = "<a href='" . makeLink("post", $id) . "' onclick='return copyText(this.href)'>{$language["permalink"]}</a>";
+	$menu = array(100 => array("copy text" => $copy));
+	
+	$link = function($action) {
+		return makeLink($this->conversation["id"], $this->conversation["slug"], $action, $this->startFrom ? "&start=$this->startFrom" : "", "&token={$_SESSION["token"]}");
+	};
+	if (!$deleted and $post["canEdit"]) $menu[200] = "<a href='" . $link("?deletePost=$id") . "' onclick='Conversation.deletePost($id);return false'>{$language["delete post"]}</a>";
+	if ($deleted and $post["canDelete"]) $menu[200] = "<a href='" . $link("?deletePostForever=$id") . "' onclick='Conversation.deletePostForever($id);return false'>{$language["delete forever"]}</a>";
+	
+	return $menu;
 }
 
 // Update the member's last read status in the db.

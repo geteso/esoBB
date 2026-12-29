@@ -161,6 +161,10 @@ function hide(element, options) {
 	element.showing = false;
 	animate(element, options);
 };
+function setShowHide(link, showing) {
+	link.className = showing ? "hideLink" : "showLink";
+	link.title = eso.language[showing ? "hide" : "show"];
+};
 
 // Wrap a new div around an element with overflow:hidden, so we can change the height of the element for animations.
 function createOverflowDiv(element) {
@@ -300,6 +304,16 @@ function enable(button) {
 
 function copyText(text) {
 	Dropdown.closeAll();
+	if (typeof text == "function") {
+		if (navigator.clipboard && navigator.clipboard.write && window.ClipboardItem && window.isSecureContext) {
+			var fetched, promise = new Promise(function(resolve) {
+				text(function(result) {fetched = result; resolve(new Blob([result], {type: "text/plain"}));});
+			});
+			navigator.clipboard.write([new ClipboardItem({"text/plain": promise})]).then(showCopied, function() {promise.then(function() {copyText(fetched);});});
+		}
+		else text(copyText);
+		return false;
+	}
 	var fallback = function() {
 		var area = document.createElement("textarea"), copied = false;
 		area.value = text;
@@ -433,6 +447,7 @@ open: function(wrapper, menu, link) {
 		this.setClass(wrapper, "flyRight", !flyLeft);
 		box = menu.getBoundingClientRect();
 		w = box.width; h = box.height;
+		parent = parentMenu.getBoundingClientRect();
 
 		left = flyLeft ? parent.left - w : parent.right;
 		top = t.top;
@@ -442,13 +457,15 @@ open: function(wrapper, menu, link) {
 	// A menu in a control row hangs off the bottom edge of that row.
 	else {
 		left = alignRight ? t.right - w : t.left;
-		var bottom = row.bottom;
+		var bottom = row.bottom, above = row.top;
 		if (clipper) {
-			var gap = parseFloat(this.style(clipper, "paddingBottom")) || 0;
+			var gap = parseFloat(this.style(clipper, "paddingTop")) || 0;
+			if (t.top - row.top > gap + t.height / 2) above = t.top - gap;
+			gap = parseFloat(this.style(clipper, "paddingBottom")) || 0;
 			if (row.bottom - t.bottom > gap + t.height / 2) bottom = t.bottom + gap;
 			else bottom -= Math.max(0, (parseFloat(this.style(menu, "borderTopWidth")) || 0) - (parseFloat(this.style(clipper.parentNode, "borderBottomWidth")) || 0));
 		}
-		top = (bottom + h > vh && row.top - h >= 0) ? row.top - h : bottom;
+		top = (bottom + h > vh && above - h >= 0) ? above - h : bottom;
 	}
 
 	left = Math.max(0, Math.min(left, vw - w));
@@ -1310,12 +1327,13 @@ setStartFrom: function(startFrom, move) {
 
 // Put a post number in the address (as the hash): in a new history entry if push, otherwise in the current one.
 setAddress: function(n, push) {
+	var address = window.location.href.split("#")[0] + "#" + n;
 	if (window.history && history.pushState) {
 		if (!push && history.state && history.state.startFrom === n && window.location.hash == "#" + n) return;
-		try {history[push ? "pushState" : "replaceState"]({startFrom: n}, "", "#" + n);} catch (e) {}
+		try {history[push ? "pushState" : "replaceState"]({startFrom: n}, "", address);} catch (e) {}
 	}
 	else if (push) window.location.hash = n;
-	else if (window.location.hash != "#" + n) window.location.replace("#" + n);
+	else if (window.location.hash != "#" + n) window.location.replace(address);
 },
 
 // Remember where the bottom of the posts is on the screen, so scrollTo("pagination") can keep it there while the posts
@@ -1538,6 +1556,7 @@ navs: {
 		side: false, // The side of the avatar of the stream's first post (see sidesFor).
 		current: 0, // The post at the top of the screen.
 		onScreenTo: 0, // The last post on the screen.
+		between: 0, // Where the handle goes: the post at the top of the screen, and how far past it the user has scrolled.
 		pending: null, // The post being jumped to, while its posts load.
 		loading: false,
 		generation: 0, // Goes up when the stream starts again somewhere else, so posts loading for the old one are ignored.
@@ -1545,6 +1564,7 @@ navs: {
 		retryAt: 0, // When loading fails, don't try again until then.
 		dragging: false,
 		dragTo: null,
+		dropped: null, // The post the handle was let go at, while the page scrolls there.
 		flight: null, // The scroll animation to a post.
 		ready: false, // Has the page settled? (Moves made as it loads aren't animated.)
 
@@ -1666,7 +1686,7 @@ navs: {
 			var rail = Conversation.navs.rail;
 			rail.generation++;
 			rail.loading = false;
-			rail.pending = null;
+			rail.pending = rail.dropped = null;
 		},
 
 		// The posts' elements, in order: the first is post Conversation.startFrom. (A post in its own group has its ID on
@@ -1708,6 +1728,7 @@ navs: {
 				// At the bottom of the page, the user is at the last post.
 				if (rail.end >= Conversation.postCount && rail.maxScroll() > 10 && getScrollTop() >= rail.maxScroll() - 4)
 					rail.current = rail.onScreenTo = Conversation.postCount - 1;
+				rail.between = eso.disableAnimation ? rail.current : rail.scrolledTo(els);
 
 				if (!rail.flying()) {
 					if (rail.onScreenTo + 1 > Conversation.lastRead) {
@@ -1719,6 +1740,19 @@ navs: {
 				}
 			}
 			rail.show();
+		},
+
+		scrolledTo: function(els) {
+			var rail = Conversation.navs.rail, last = Conversation.postCount - 1, max = rail.maxScroll();
+			var at = function(line) {
+				var i = rail.search(els, function(r) {return r.top > line;}) - 1;
+				if (i < 0) return Conversation.startFrom;
+				var top = els[i].getBoundingClientRect().top, next = els[i + 1] ? els[i + 1].getBoundingClientRect().top : els[i].getBoundingClientRect().bottom;
+				return Math.min(last, Conversation.startFrom + i + Math.min(1, (line - top) / Math.max(1, next - top)));
+			};
+			var now = at(10), left = Math.max(0, max - getScrollTop()), zone = Math.min(max, getClientDimensions()[1] / 2);
+			if (rail.end > last && max > 10 && left < zone) now += (last - at(10 + left)) * (1 - left / zone);
+			return now;
 		},
 
 		// Is the page scrolling to a post?
@@ -1772,7 +1806,10 @@ navs: {
 		show: function() {
 			var rail = Conversation.navs.rail, count = Conversation.postCount;
 			var at = Conversation.at();
-			if (!rail.dragging) rail.showHandle(at, rail.topFor(at));
+			var held = rail.dropped !== null && rail.flying();
+			if (held) at = rail.dropped;
+			var place = held || rail.pending !== null ? at : rail.between;
+			if (!rail.dragging) rail.showHandle(Math.max(at, Math.floor(place)), rail.topFor(place));
 			rail.count.innerHTML = count;
 
 			rail.unread.style.top = Math.min(rail.topFor(Conversation.lastRead) + rail.handle.offsetHeight / 2, rail.track.clientHeight) + "px";
@@ -1927,6 +1964,8 @@ navs: {
 			}
 			dest = Math.max(0, Math.min(rail.maxScroll(), dest));
 			var arrived = function() {
+				rail.glide();
+				rail.dropped = null;
 				rail.update();
 				rail.maybeLoad();
 				if (done) done();
@@ -1976,7 +2015,10 @@ navs: {
 			rail.setClass(rail.handle, "dragging", false);
 			rail.setClass(rail.el, "dragging", false);
 			document.body.style.cursor = "";
-			if (rail.dragTo !== null) rail.moveTo(rail.dragTo, "top", "jump");
+			if (rail.dragTo !== null) {
+				rail.moveTo(rail.dragTo, "top", "jump");
+				rail.dropped = rail.dragTo;
+			}
 			else rail.show();
 		},
 
@@ -2420,9 +2462,9 @@ sidesFor: function(from, to, side) {
 	var sides = {};
 	for (var k = from; k < to; k++) {
 		var post = Conversation.posts[k], next = Conversation.posts[k + 1];
-		if (typeof post == "undefined" || post.deleteMember) continue;
+		if (typeof post == "undefined") continue;
 		sides[k] = side;
-		if (eso.avatarAlignment == "alternate" && typeof next != "undefined" && !next.deleteMember && next.name != post.name) side = side == "r" ? "l" : "r";
+		if (eso.avatarAlignment == "alternate" && typeof next != "undefined" && next.name != post.name) side = side == "r" ? "l" : "r";
 	}
 	sides.next = side;
 	return sides;
@@ -2460,33 +2502,37 @@ postsHtml: function(from, to, sides) {
 
 		var post = Conversation.posts[k];
 		var singlePost = false; // If this post is the only consecutive one by the same member.
+		side = sides[k];
+
+		var join = "";
+		if (Conversation.isCollapsed(post)) {
+			var prev = k != lo ? Conversation.posts[k - 1] : undefined, next = k != hi - 1 ? Conversation.posts[k + 1] : undefined;
+			if (typeof prev != "undefined" && prev.name == post.name && !Conversation.isCollapsed(prev)) join += " joinAbove";
+			if (typeof next != "undefined" && next.name == post.name) join += " joinBelow";
+		}
 
 		// If this post is deleted...
 		if (post.deleteMember) {
-			html.push("<hr/><div class='p deleted' id='p", post.id, "'><div class='hdr'>",
+			html.push("<hr/><div class='p deleted", join, "' id='p", post.id, "'><div class='hdr'>",
+				post.canEdit ? "<div class='showHide " + (side != "l" ? "onLeft" : "onRight") + "'>" + window[!post.body ? "makeShowDeletedLink" : "makeHideDeletedLink"](post.id) + "</div>" : "",
 				"<div class='pInfo'>",
 				"<h3>" + post.name + "</h3> ",
 				"<span title='", post.date, "' class='pTime'><a href='", makePermalink(post.id), "'>", relativeTime(post.time), "</a></span> ",
 				"<span>", makeDeletedBy(post.deleteMember), "</span> ",
 				"</div>",
 				"<div class='controls'>");
-			if (post.canEdit) html.push("<span>", window[!post.body ? "makeShowDeletedLink" : "makeHideDeletedLink"](post.id), "</span> <span>", makeRestoreLink(post.id), "</span> ");
-			if (post.canDelete) html.push("<span>", makeDeleteForeverLink(post.id), "</span> ");
+			if (post.canEdit) html.push("<span>", makeRestoreLink(post.id), "</span> ");
+			for (var i in post.controls) html.push(post.controls[i], " ");
 			html.push("</div></div>");
 			if (post.body) html.push("<div class='body'>", post.body, "</div>");
 			html.push("</div>");
 			continue;
 		}
 
-		side = sides[k];
-
 		// If this post is hidden from the user...
 		if (post.hidden) {
-			var prev = k != lo ? Conversation.posts[k - 1] : undefined, next = k != hi - 1 ? Conversation.posts[k + 1] : undefined;
-			var joinAbove = typeof prev != "undefined" && prev.name == post.name && !Conversation.isCollapsed(prev);
-			var joinBelow = typeof next != "undefined" && next.name == post.name && !next.deleteMember;
 			var toggle = "<div class='showHide " + (side != "l" ? "onLeft" : "onRight") + "'>" + (post.hiddenByUser ? makeUnhideLink(post.id) : window[!post.body ? "makeShowHiddenLink" : "makeHideHiddenLink"](post.id)) + "</div>";
-			html.push("<hr/><div class='p hiddenPost", joinAbove ? " joinAbove" : "", joinBelow ? " joinBelow" : "", "' id='p", post.id, "'><div class='hdr'>",
+			html.push("<hr/><div class='p hiddenPost", join, "' id='p", post.id, "'><div class='hdr'>",
 				toggle,
 				"<div class='pInfo'>",
 				"<h3>" + post.name + "</h3> ",
@@ -2537,7 +2583,7 @@ postsHtml: function(from, to, sides) {
 		// Post controls.
 		html.push("</div><div class='controls'>");
 		if (getById("reply")) html.push(makeQuoteLink(post.id), " ");
-		if (post.canEdit) html.push(makeEditLink(post.id), " ", makeDeleteLink(post.id), " ");
+		if (post.canEdit) html.push(makeEditLink(post.id), " ");
 		for (var i in post.controls) html.push(post.controls[i], " ");
 		html.push("</div></div><div class='body'>", post.body, "</div></div>");
 
@@ -2981,7 +3027,16 @@ startConversation: function(draft) {
 },
 
 // Confirm the deletion of the conversation.
-deleteConversation: function onclick() {return confirm(eso.language["confirmDeleteConversation"]);},
+deleteConversation: function onclick() {
+	Dropdown.closeAll();
+	return confirm(eso.language["confirmDeleteConversation"]);
+},
+
+// Copy the conversation's title.
+copyTitle: function() {
+	var title = getById("cTitle");
+	return copyText(title.value || title.textContent);
+},
 
 // Save a draft.
 saveDraft: function() {
@@ -3032,6 +3087,7 @@ discardDraft: function() {
 
 // Delete a post.
 deletePost: function(postId) {
+	Dropdown.closeAll();
 	
 	// Check if we're editing any posts - if we are, confirm it with the user.
 	if (Conversation.editingPosts > 0 && !confirm(Conversation.beforeUnload())) return false;
@@ -3047,17 +3103,11 @@ deletePost: function(postId) {
 		"success": function() {
 			if (this.messages) return;
 			
-			// Find the post we just deleted and change its deleteMember to the current user, then redisplay the posts.
-			for (var i in Conversation.posts) {
-				if (Conversation.posts[i].id == postId) {
-					Conversation.posts[i].deleteMember = eso.user;
-					Conversation.posts[i].body = "";
-					var oldHeight = getById("p" + postId).offsetHeight;
-					Conversation.displayPosts();
-					Conversation.animateDeletePost(getById("p" + postId), oldHeight);
-					break;
-				}
-			}
+			// Update the post cache with the deleted post, and redisplay the posts.
+			for (var i in this.result) Conversation.posts[i] = this.result[i];
+			var oldHeight = getById("p" + postId).offsetHeight;
+			Conversation.displayPosts();
+			Conversation.animateDeletePost(getById("p" + postId), oldHeight);
 		}
 	});
 },
@@ -3217,8 +3267,21 @@ hideHiddenPost: function(postId) {
 	Conversation.hideDeletedPost(postId);
 },
 
+copyPostText: function(postId) {
+	return copyText(function(gotText) {
+		Ajax.request({
+			"url": eso.baseURL + "ajax.php?controller=conversation",
+			"post": "action=getPostText&postId=" + postId,
+			"success": function() {
+				if (!this.messages) gotText(this.result);
+			}
+		});
+	});
+},
+
 // Delete a post forever.
 deletePostForever: function(postId) {
+	Dropdown.closeAll();
 	
 	// Check if we're editing any posts - if we are, confirm it with the user.
 	if (Conversation.editingPosts > 0 && !confirm(Conversation.beforeUnload())) return false;
@@ -3467,6 +3530,7 @@ cancelEdit: function(postId) {
 
 // Toggle sticky.
 toggleSticky: function() {
+	Dropdown.closeAll();
 	var label = getElementsByClassName(getById("cLabels"), "sticky")[0];
 	toggle(label);
 	var buttons = document.querySelectorAll("[id=stickyLink]");
@@ -3481,6 +3545,7 @@ toggleSticky: function() {
 
 // Toggle lock.
 toggleLock: function() {
+	Dropdown.closeAll();
 	label = getElementsByClassName(getById("cLabels"), "locked")[0];
 	toggle(label);
 	var buttons = document.querySelectorAll("[id=lockLink]");
@@ -4520,7 +4585,7 @@ initSessions: function() {
 toggleSession: function(id) {
 	var details = getById("session-" + id + "-details");
 	toggle(details, {animation: "verticalSlide"});
-	getById("session-" + id + "-toggle").innerHTML = eso.language[details.showing ? "hide" : "show"];
+	setShowHide(getById("session-" + id + "-toggle"), details.showing);
 	return false;
 },
 

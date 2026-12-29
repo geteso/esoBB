@@ -71,6 +71,7 @@ if(!defined("IN_ESO"))exit;
 <?php endif; ?>
 
 <?php echo $this->head();?> 
+<noscript><style type='text/css'>.dropdown > .dropdownToggle, .dropdownMenu > .dropdown {display:none!important} .dropdown > .dropdownMenu {display:inline!important; position:static; border:0!important; background:none; box-shadow:none!important} .dropdown > .dropdownMenu > a {display:inline-block!important}</style></noscript>
 </head>
 
 <body>
@@ -110,8 +111,8 @@ if(!defined("IN_ESO"))exit;
 
 <!-- NAVIGATION -->
 <div id='bar'>
-<?php if(count($this->bar["left"])):?><ul class='fl'><?php ksort($this->bar["left"]);foreach($this->bar["left"] as $v)echo "<li>$v</li>";?></ul><?php endif;?>
-<?php if(count($this->bar["right"])):?><ul class='fr'><?php ksort($this->bar["right"]);foreach($this->bar["right"] as $v)echo "<li>$v</li>";?></ul><?php endif;?>
+<?php if(count($this->bar["left"])):?><ul class='fl'><?php echo $this->htmlBar("left");?></ul><?php endif;?>
+<?php if(count($this->bar["right"])):?><ul class='fr'><?php echo $this->htmlBar("right", "right");?></ul><?php endif;?>
 </div>
 
 </div>
@@ -137,9 +138,7 @@ endif; ?>
 	ksort($this->footer);
 	foreach ($this->footer as $v) echo "<li>$v</li>";
 endif; ?></ul>
-<ul class='bar'><?php if (count($this->bar["right"])):
-	ksort($this->bar["right"]);foreach ($this->bar["right"] as $v) echo "<li>$v</li>";
-endif; ?></ul>
+<ul class='bar'><?php echo $this->htmlBar("right"); ?></ul>
 </div>
 </div>
 

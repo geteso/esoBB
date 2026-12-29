@@ -837,6 +837,19 @@ function addToBar($side, $html, $position = false)
 	return true;
 }
 
+function htmlBar($side, $align = "left")
+{
+	ksort($this->bar[$side]);
+	$html = "";
+	$button = false;
+	foreach ($this->bar[$side] as $item) {
+		if (is_array($item)) $item = $this->htmlDropdown($button ? "More" : "Actions", $item, array("button" => true, "align" => $align));
+		$html .= "<li>$item</li>";
+		if (strpos($item, "<form") !== 0) $button = true;
+	}
+	return $html;
+}
+
 // Add a string of HTML to the page footer.
 function addToFooter($html, $position = false)
 {
@@ -1072,6 +1085,10 @@ function htmlControls($controls, $options = array())
 		else $plain[$k] = $v;
 	}
 	ksort($plain);
+
+	$inner = $options;
+	unset($inner["wrap"]);
+	foreach ($plain as $k => $v) if (is_array($v)) $plain[$k] = $this->htmlControls($v, $inner);
 
 	foreach ($dropdowns as $name => $items) {
 		if (empty($items)) continue;

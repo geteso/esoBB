@@ -59,12 +59,12 @@ function toggleSettings(id) {
 		var other = getById("plugin-" + plugins[i] + "-settings");
 		if (plugins[i] != id && other && other.showing) {
 			hide(other, {animation: "verticalSlide"});
-			getById("plugin-" + plugins[i] + "-toggle").innerHTML = eso.language["show"];
+			setShowHide(getById("plugin-" + plugins[i] + "-toggle"), false);
 		}
 	}
 	var settings = getById("plugin-" + id + "-settings");
 	toggle(settings, {animation: "verticalSlide"});
-	getById("plugin-" + id + "-toggle").innerHTML = eso.language[settings.showing ? "hide" : "show"];
+	setShowHide(getById("plugin-" + id + "-toggle"), settings.showing);
 	return false;
 }
 var plugins = [];
@@ -108,10 +108,12 @@ foreach ($this->plugins as $k => $plugin):
 		"more" => array(100 => "<a href='#' onclick='return copyText($version)'>{$language["copy version"]}</a>")
 	);
 	if ($plugin["deletable"]) $controls["more"][200] = "<a href='#' onclick='return confirmDeletePlugin(\"$k\")'>{$language["delete plugin"]}</a>";
-	if (!empty($plugin["settings"])) $controls[100] = "<a href='#' id='plugin-$k-toggle' onclick='return toggleSettings(\"$k\")'>" . (@$_POST["plugin"] == $k ? $language["hide"] : $language["show"]) . "</a>";
+	$showHide = @$_POST["plugin"] == $k ? "hide" : "show";
 ?>
 <li id='plugin-<?php echo $k; ?>' class='plugin<?php if ($plugin["loaded"]): ?> enabled<?php endif; ?>'>
 <div class='hdr'>
+<?php if (!empty($plugin["settings"])): ?><div class='controls showHide'><a href='#' id='plugin-<?php echo $k; ?>-toggle' class='<?php echo $showHide; ?>Link' title='<?php echo $language[$showHide]; ?>' onclick='return toggleSettings("<?php echo $k; ?>")'></a></div>
+<?php endif; ?>
 <div class='controls'><?php echo $this->eso->htmlControls($controls, array("align" => "right")); ?></div>
 <strong><?php echo $plugin["name"]; ?></strong>
 <small><?php printf($language["version"], $plugin["version"]); ?> <?php printf($language["author"], $plugin["author"]); ?></small> <small><?php echo $plugin["description"]; ?></small>

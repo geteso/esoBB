@@ -119,12 +119,12 @@ if($rail):
 ?>
 <div id='cRail'>
 <ul class='pg rail'>
-<li class='top'><?php echo $railPrevious;?><a href='<?php echo makeLink($this->conversation["id"],$this->conversation["slug"]);?>' class='first' title='<?php echo $language["First"];?>'><?php echo $language["First"];?></a></li>
+<li class='top'><a href='<?php echo makeLink($this->conversation["id"],$this->conversation["slug"]);?>' class='first' title='<?php echo $language["First"];?>'><?php echo $language["First"];?></a><?php echo $railPrevious;?></li>
 <li class='middle'>
 <a href='<?php echo makeLink($this->conversation["id"],$this->conversation["slug"],"?start=unread");?>' class='unread' style='top:calc((100% - 90px) * <?php echo $at($railLastRead);?> + 45px)<?php if($railLastRead>=$postCount)echo "; display:none";?>'><?php echo $language["unread"];?></a>
 <div class='viewing' style='top:calc((100% - 90px) * <?php echo $at($this->startFrom);?>)'><div><?php printf($language["viewingPost"],"<span class='pgFrom'>".($this->startFrom+1)."</span>","<span class='pgCount'>$postCount</span>");?></div></div>
 </li>
-<li class='bottom'><a href='<?php echo makeLink($this->conversation["id"],$this->conversation["slug"],"?start=last");?>' class='last' title='<?php echo $language["Last"];?>'><?php echo $language["Last"];?></a><?php echo $railNext;?></li>
+<li class='bottom'><?php echo $railNext;?><a href='<?php echo makeLink($this->conversation["id"],$this->conversation["slug"],"?start=last");?>' class='last' title='<?php echo $language["Last"];?>'><?php echo $language["Last"];?></a></li>
 </ul>
 </div>
 <div id='cMain'>
@@ -173,12 +173,12 @@ $viewing=sprintf($language["viewingPosts"],"<span class='pgFrom'>".($this->start
 
 // Put everything together.
 $paginationHtml="<ul id='pagination' class='pg'>
-<li class='left'>$previousButton $firstButton</li>
+<li class='left'>$firstButton $previousButton</li>
 <li class='middle'>
 <div style='width:$showingPercent%; margin-left:$leftPercent%; margin-right:$rightPercent%;' class='viewing' title='".strip_tags($viewing)."'><div>$viewing</div></div>
 <a href='".makeLink($this->conversation["id"], $this->conversation["slug"],"?start=unread")."' style='width:$unreadWidth%; margin-left:$unreadLeft%;' class='unread'>{$language["unread"]}</a>
 </li>
-<li class='right'>$lastButton $nextButton</li>
+<li class='right'>$nextButton $lastButton</li>
 </ul>";
 
 if($nav=="pages"){
@@ -199,9 +199,9 @@ if($nav=="pages"){
 	}
 	if($to<$pageCount)$pageButtons.="<span class='more'>&hellip;</span>";
 	$paginationHtml="<ul id='pagination' class='pg pages'>
-<li class='left'>$previousButton $firstButton</li>
+<li class='left'>$firstButton $previousButton</li>
 <li class='middle'>$pageButtons</li>
-<li class='right'>$lastButton $nextButton</li>
+<li class='right'>$nextButton $lastButton</li>
 </ul>";
 }
 
@@ -221,11 +221,9 @@ $editedBy="({$language["edited by"]} %s %s)";
 $deletedBy="({$language["deleted by"]})";
 $quoteLink="<a href='".makeLink($this->conversation["id"], $this->conversation["slug"],"?quotePost=%s",$this->startFrom?"&start=$this->startFrom":"","#reply")."' onclick='Conversation.quotePost(%s);return false'>{$language["quote"]}</a>";
 $editLink="<a href='".makeLink($this->conversation["id"], $this->conversation["slug"],"?editPost=%s",$this->startFrom?"&start=$this->startFrom":"","#p%s")."' onclick='Conversation.editPost(%s);return false'>{$language["edit"]}</a>";
-$deleteLink="<a href='".makeLink($this->conversation["id"], $this->conversation["slug"],"?deletePost=%s",$this->startFrom?"&start=$this->startFrom":"","&token=%t")."' onclick='Conversation.deletePost(%s);return false'>{$language["delete"]}</a>";
 $restoreLink="<a href='".makeLink($this->conversation["id"], $this->conversation["slug"],"?restorePost=%s",$this->startFrom?"&start=$this->startFrom":"","&token=%t")."' onclick='Conversation.restorePost(%s);return false'>{$language["restore"]}</a>";
-$showDeletedLink="<a href='".makeLink($this->conversation["id"], $this->conversation["slug"],"?showDeletedPost=%s",$this->startFrom?"&start=$this->startFrom":"")."' onclick='Conversation.showDeletedPost(%s);return false'>{$language["show"]}</a>";
-$hideDeletedLink="<a href='".makeLink($this->conversation["id"], $this->conversation["slug"],"?start=$this->startFrom")."' onclick='Conversation.hideDeletedPost(%s);return false'>{$language["hide"]}</a>";$lastAction="(<abbr title='%s'>{$language["online"]}</abbr>)";$permalink=makeLink("post","%s");
-$deleteForeverLink="<a href='".makeLink($this->conversation["id"], $this->conversation["slug"],"?deletePostForever=%s",$this->startFrom?"&start=$this->startFrom":"","&token=%t")."' onclick='Conversation.deletePostForever(%s);return false'>{$language["delete forever"]}</a>";
+$showDeletedLink="<a href='".makeLink($this->conversation["id"], $this->conversation["slug"],"?showDeletedPost=%s",$this->startFrom?"&start=$this->startFrom":"")."' class='showLink' title='{$language["show"]}' onclick='Conversation.showDeletedPost(%s);return false'></a>";
+$hideDeletedLink="<a href='".makeLink($this->conversation["id"], $this->conversation["slug"],"?start=$this->startFrom")."' class='hideLink' title='{$language["hide"]}' onclick='Conversation.hideDeletedPost(%s);return false'></a>";$lastAction="(<abbr title='%s'>{$language["online"]}</abbr>)";$permalink=makeLink("post","%s");
 $hiddenBy="(%s)";
 $hideLink="<a href='".makeLink($this->conversation["id"], $this->conversation["slug"],"?hidePost=%s",$this->startFrom?"&start=$this->startFrom":"","&token=%t")."' class='hideLink' title='{$language["hide"]}' onclick='Conversation.hidePost(%s);return false'></a>";
 $unhideLink="<a href='".makeLink($this->conversation["id"], $this->conversation["slug"],"?unhidePost=%s",$this->startFrom?"&start=$this->startFrom":"","&token=%t")."' class='showLink' title='{$language["show"]}' onclick='Conversation.unhidePost(%s);return false'></a>";
@@ -241,11 +239,9 @@ function makeShowHiddenLink(postId) {return "<?php echo $showHiddenLink;?>".repl
 function makeHideHiddenLink(postId) {return "<?php echo $hideHiddenLink;?>".replace(/%s/g, postId);}
 function makeQuoteLink(postId) {return "<?php echo $quoteLink;?>".replace(/%s/g, postId);}
 function makeEditLink(postId) {return "<?php echo $editLink;?>".replace(/%s/g, postId).replace("%t", eso.token);}
-function makeDeleteLink(postId) {return "<?php echo $deleteLink;?>".replace(/%s/g, postId).replace("%t", eso.token);}
 function makeRestoreLink(postId) {return "<?php echo $restoreLink;?>".replace(/%s/g, postId);}
 function makeShowDeletedLink(postId) {return "<?php echo $showDeletedLink;?>".replace(/%s/g, postId);}
 function makeHideDeletedLink(postId) {return "<?php echo $hideDeletedLink;?>".replace(/%s/g, postId);}
-function makeDeleteForeverLink(postId) {return "<?php echo $deleteForeverLink;?>".replace(/%s/g, postId);}
 function makeLastAction(lastAction) {return "<?php echo $lastAction;?>".replace("%s", lastAction);}
 function makePermalink(postId) {return "<?php echo $permalink;?>".replace("%s", postId);}
 // ]]>
@@ -267,24 +263,29 @@ $collapsed=function($post){return !empty($post["deleteMember"]) or !empty($post[
 // Work out which side each post's avatar goes on as if hidden posts were shown.
 $sides=array();
 foreach($this->conversation["posts"] as $k=>$post){
-	if(!empty($post["deleteMember"]))continue;
 	$sides[$k]=$side;
-	if($alternateAvatars and isset($this->conversation["posts"][$k+1]["memberId"]) and empty($this->conversation["posts"][$k+1]["deleteMember"]) and $this->conversation["posts"][$k+1]["memberId"]!=$post["memberId"])$side=$side=="r"?"l":"r";
+	if($alternateAvatars and isset($this->conversation["posts"][$k+1]["memberId"]) and $this->conversation["posts"][$k+1]["memberId"]!=$post["memberId"])$side=$side=="r"?"l":"r";
 }
 foreach($this->conversation["posts"] as $k=>$post):
 $singlePost=false;
-if(isset($sides[$k]))$side=$sides[$k];
+$side=$sides[$k];
+
+$join="";
+if($collapsed($post)){
+	if(isset($this->conversation["posts"][$k-1]["memberId"]) and $this->conversation["posts"][$k-1]["memberId"]==$post["memberId"] and !$collapsed($this->conversation["posts"][$k-1]))$join.=" joinAbove";
+	if(isset($this->conversation["posts"][$k+1]["memberId"]) and $this->conversation["posts"][$k+1]["memberId"]==$post["memberId"])$join.=" joinBelow";
+}
 
 // If this post is deleted...
 if(!empty($post["deleteMember"])):?>
-<hr/><div class='p deleted' id='p<?php echo $post["id"];?>'><div class='hdr'>
-<div class='pInfo'>
+<hr/><div class='p deleted<?php echo $join;?>' id='p<?php echo $post["id"];?>'><div class='hdr'>
+<?php if($post["canEdit"]):?><div class='showHide <?php echo $side!="l"?"onLeft":"onRight";?>'><?php echo str_replace("%s",$post["id"],$this->showingDeletedPost==$post["id"]?$hideDeletedLink:$showDeletedLink);?></div><?php endif;?><div class='pInfo'>
 <h3><?php echo $post["name"];?></h3>
 <span title='<?php echo $post["date"];?>' class='pTime'><a href='<?php echo str_replace("%s",$post["id"],$permalink);?>'><?php echo relativeTime($post["time"]);?></a></span>
 <span><?php printf($deletedBy,$post["deleteMember"]);?></span>
 </div>
-<div class='controls'><?php if($post["canEdit"]):?><span><?php echo str_replace("%s",$post["id"],$this->showingDeletedPost==$post["id"]?$hideDeletedLink:$showDeletedLink);?></span> <span><?php echo str_replace(array("%s","%t"),array($post["id"],$_SESSION["token"]),$restoreLink);?></span> <?php endif;?>
-<?php if($post["canDelete"]):?><span><?php echo str_replace(array("%s","%t"),array($post["id"],$_SESSION["token"]),$deleteForeverLink);?></span><?php endif;?></div>
+<div class='controls'><?php if($post["canEdit"]):?><span><?php echo str_replace(array("%s","%t"),array($post["id"],$_SESSION["token"]),$restoreLink);?></span> <?php endif;?>
+<?php foreach((array)$post["controls"] as $control)echo $control," ";?></div>
 </div>
 <?php if($this->showingDeletedPost==$post["id"]):?><div class='body'><?php echo $post["body"];?></div><?php endif;?>
 </div>
@@ -292,10 +293,8 @@ if(!empty($post["deleteMember"])):?>
 
 // If this post is hidden from the user.
 if(!empty($post["hidden"])):
-$joinAbove=(isset($this->conversation["posts"][$k-1]["memberId"]) and $this->conversation["posts"][$k-1]["memberId"]==$post["memberId"] and !$collapsed($this->conversation["posts"][$k-1]));
-$joinBelow=(isset($this->conversation["posts"][$k+1]["memberId"]) and $this->conversation["posts"][$k+1]["memberId"]==$post["memberId"] and empty($this->conversation["posts"][$k+1]["deleteMember"]));
 $toggle="<div class='showHide ".($side!="l"?"onLeft":"onRight")."'>".str_replace(array("%s","%t"),array($post["id"],$_SESSION["token"]),!empty($post["hiddenByUser"])?$unhideLink:(!empty($post["body"])?$hideHiddenLink:$showHiddenLink))."</div>";?>
-<hr/><div class='p hiddenPost<?php if($joinAbove)echo " joinAbove";if($joinBelow)echo " joinBelow";?>' id='p<?php echo $post["id"];?>'><div class='hdr'>
+<hr/><div class='p hiddenPost<?php echo $join;?>' id='p<?php echo $post["id"];?>'><div class='hdr'>
 <?php echo $toggle;?><div class='pInfo'>
 <h3><?php echo $post["name"];?></h3>
 <span title='<?php echo $post["date"];?>' class='pTime'><a href='<?php echo str_replace("%s",$post["id"],$permalink);?>'><?php echo relativeTime($post["time"]);?></a></span>
@@ -332,7 +331,7 @@ if($this->eso->user):?><div class='showHide <?php echo $side!="l"?"onLeft":"onRi
 <?php endif;if($post["lastAction"]):?><span><?php printf($lastAction,$post["lastAction"]);?></span>
 <?php endif;foreach((array)$post["info"] as $info)echo "<span>$info</span>\n";?>
 </div>
-<div class='controls'><?php if($this->editingPost==$post["id"]):echo implode(" ",$this->getEditControls("p".$post["id"]));else:?><?php if($this->canReply()===true)echo str_replace("%s",$post["id"],$quoteLink)," ";?><?php if($post["canEdit"])echo str_replace("%s",$post["id"],$editLink)," ",str_replace(array("%s","%t"),array($post["id"],$_SESSION["token"]),$deleteLink)," ";?><?php foreach((array)$post["controls"] as $control)echo $control," ";?><?php endif;?></div>
+<div class='controls'><?php if($this->editingPost==$post["id"]):echo implode(" ",$this->getEditControls("p".$post["id"]));else:?><?php if($this->canReply()===true)echo str_replace("%s",$post["id"],$quoteLink)," ";?><?php if($post["canEdit"])echo str_replace("%s",$post["id"],$editLink)," ";?><?php foreach((array)$post["controls"] as $control)echo $control," ";?><?php endif;?></div>
 </div>
 <div class='body<?php if($this->editingPost==$post["id"]):?> edit<?php endif;?>'>
 <?php echo $this->editingPost==$post["id"]?$this->getEditArea($post["id"],$this->formatForEditing($post["body"])):$this->displayPost($post["body"]);?>

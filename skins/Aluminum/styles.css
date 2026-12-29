@@ -42,9 +42,9 @@ a.external:active:after {-webkit-filter:saturate(0) contrast(25%) drop-shadow(0 
 .dropdownMenu .dropdown > .dropdownMenu {border:1px solid gray}
 .dropdownMenu .dropdown.flyLeft > .dropdownMenu {clip-path:inset(-9999px 0 -9999px -9999px)}
 .dropdownMenu .dropdown.flyRight > .dropdownMenu {clip-path:inset(-9999px -9999px -9999px 0)}
-#bar .dropdownMenu .dropdown > .dropdownMenu, #ftr .bar .dropdownMenu .dropdown > .dropdownMenu {margin-top:1px!important}
-#bar .dropdownMenu .dropdown.flyLeft > .dropdownMenu, #ftr .dropdownMenu .dropdown.flyLeft > .dropdownMenu {margin-right:-0.5px!important}
-#bar .dropdownMenu .dropdown.flyRight > .dropdownMenu, #ftr .dropdownMenu .dropdown.flyRight > .dropdownMenu {margin-left:-0.5px!important}
+#bar .dropdownMenu .dropdown > .dropdownMenu {margin-top:1px!important}
+#bar .dropdownMenu .dropdown.flyLeft > .dropdownMenu, #ftr .dropdownMenu .dropdown.flyLeft > .dropdownMenu {margin-left:1px!important}
+#bar .dropdownMenu .dropdown.flyRight > .dropdownMenu, #ftr .dropdownMenu .dropdown.flyRight > .dropdownMenu {margin-left:-1px!important}
 
 /* Misc */
 small, dt {color:#888}
@@ -194,7 +194,7 @@ tr.starred td {background:#d7e3f4; border-color:#5f8dd3; border-top:1px solid #5
 .pg.rail li.middle {border-width:0 1px}
 .pg.rail .back {border-width:1px 0}
 .pg.rail .unread {border:0; border-top:1px dashed #efb45f}
-.railTip {background:linear-gradient(#f7f7f7, #aeaeae); border:1px solid #4e4e4e; box-shadow:0 1px 0 #ccc; text-shadow:#ececec 0 1px; color:#000}
+.railTip {background:#fff; border:1px solid #bbb; color:#000}
 
 /* Conversation post */
 .p {border-style:solid; border-width:0}
@@ -207,11 +207,13 @@ tr.starred td {background:#d7e3f4; border-color:#5f8dd3; border-top:1px solid #5
 .p .hdr .controls > .dropdown > .dropdownMenu {border-top:0}
 .p .body video {background:#d6dce5}
 .deleted, .deleted .hdr, .deleted .hdr a, .hiddenPost, .hiddenPost .hdr, .hiddenPost .hdr a {color:#888}
+.deleted .hdr .dropdownMenu a {color:#000}
+.deleted .hdr .controls > .dropdown > .dropdownToggle::after {opacity:0.5}
 .deleted, .hiddenPost {background:#eee; border-color:#eee}
 /* Show/hide links */
-.p .hdr a.showLink::before, .p .hdr a.hideLink::before {content:''; height:9px; width:9px; vertical-align:-1px; background:no-repeat center; background-size:contain; display:inline-block}
-.p .hdr a.showLink::before {background-image:url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMCAxMCI+PHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwIiBzdHJva2UtbGluZWNhcD0ic3F1YXJlIiBzdHJva2Utd2lkdGg9IjEuNCIgZD0iTTEuMiA1SDguOE01IDEuMlY4LjgiLz48L3N2Zz4=')}
-.p .hdr a.hideLink::before {background-image:url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMCAxMCI+PHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwIiBzdHJva2UtbGluZWNhcD0ic3F1YXJlIiBzdHJva2Utd2lkdGg9IjEuNCIgZD0iTTEuMiA1SDguOCIvPjwvc3ZnPg==')}
+.hdr a.showLink::before, .hdr a.hideLink::before {content:''; height:9px; width:9px; vertical-align:-1px; background:no-repeat center; background-size:contain; display:inline-block}
+.hdr a.showLink::before {background-image:url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMCAxMCI+PHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwIiBzdHJva2UtbGluZWNhcD0ic3F1YXJlIiBzdHJva2Utd2lkdGg9IjEuNCIgZD0iTTEuMiA1SDguOE01IDEuMlY4LjgiLz48L3N2Zz4=')}
+.hdr a.hideLink::before {background-image:url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMCAxMCI+PHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwIiBzdHJva2UtbGluZWNhcD0ic3F1YXJlIiBzdHJva2Utd2lkdGg9IjEuNCIgZD0iTTEuMiA1SDguOCIvPjwvc3ZnPg==')}
 .deleted .hdr a.showLink::before, .hiddenPost .hdr a.showLink::before {background-image:url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMCAxMCI+PHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjODg4IiBzdHJva2UtbGluZWNhcD0ic3F1YXJlIiBzdHJva2Utd2lkdGg9IjEuNCIgZD0iTTEuMiA1SDguOE01IDEuMlY4LjgiLz48L3N2Zz4=')}
 .deleted .hdr a.hideLink::before, .hiddenPost .hdr a.hideLink::before {background-image:url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMCAxMCI+PHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjODg4IiBzdHJva2UtbGluZWNhcD0ic3F1YXJlIiBzdHJva2Utd2lkdGg9IjEuNCIgZD0iTTEuMiA1SDguOCIvPjwvc3ZnPg==')}
 
