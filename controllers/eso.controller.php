@@ -159,7 +159,7 @@ function init()
 		}
 
 		// Add "Forgot password" link to the footer,
-		if (!$this->eso->user && !empty($config["sendEmail"])) $this->eso->addToFooter("<a href='" . makeLink("forgot-password") . "' id='forgotPassword'><span class='button buttonSmall'><input type='submit' value='{$language["Forgot your password"]}'></span></a>", 100);
+		$this->addToBar("left", "<span id='barMore' style='display:none'>" . $this->htmlDropdown("More", "", array("button" => true)) . "</span>", 1000);
 
 		// Set up some default JavaScript files and language definitions.
 		$this->addScript("js/eso.js", -1);
