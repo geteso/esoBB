@@ -1,0 +1,16 @@
+.controls .emotes {display:block!important; margin:0!important; font-size:11px; line-height:normal}
+.controls .emotes span {margin:0}
+.controls .emoteGrid {display:grid!important; grid-template-columns:repeat(7, 25px); grid-auto-rows:25px; gap:1px; max-height:129px; border:1px solid #bbb; background:#e2e2e2; overflow:hidden; overflow-y:auto; overscroll-behavior:contain; scroll-snap-type:y mandatory; scrollbar-width:none}
+.controls .emoteGrid.text {grid-template-columns:repeat(5, 42px)}
+.controls .emoteGrid:only-child {overflow:hidden}
+.controls .emoteGrid::-webkit-scrollbar {display:none}
+.controls .emoteGrid > a, .controls .emoteGrid > span {display:flex!important; align-items:center; justify-content:center; margin:0!important; padding:0!important; border:0!important; background:#fff!important; box-shadow:none!important; font-size:11px!important; line-height:1!important; scroll-snap-align:start}
+.controls .emoteGrid > a:hover, .controls .emoteGrid > a:focus {background:#e2e2e2!important; text-decoration:none; outline:0}
+.controls .emotePages {margin:3px 0 0}
+.controls .emotePages .page:not(.current) {cursor:pointer}
+.controls .emotePages .page:not(.current):hover {background:#efefef}
+.controls .emotePages li > a {display:flex!important; align-items:center; justify-content:center; width:20px; height:20px; margin:0!important; padding:0!important; border:0!important; background:#fff!important; box-shadow:none!important}
+.controls .emotePages li > a::before, .controls .emotePages li > a::after {margin:0!important}
+.controls .emoteGrid.text {grid-auto-flow:dense}
+.controls .emoteGrid > a.wide {grid-column:span 2}
+.controls .emoteGrid img {max-width:23px; object-fit:contain}

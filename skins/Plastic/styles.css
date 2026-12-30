@@ -233,10 +233,10 @@ a.star0:active, a.star1:active {color:#e4b600}
 .p .body {text-shadow:#fff 0 1px}
 blockquote {background:rgba(0,0,0,0.05); border:solid rgba(0,0,0,0.1); border-width:1px; box-shadow:#fff 0 1px, inset 0 1px 3px #ccc}
 .p .body .emoticon {-webkit-filter:drop-shadow(0 1px 0 #fff); filter:drop-shadow(0 1px 0 #fff)}
-.controls .panel .emotesGrid, .controls .panel .emotesPages {box-shadow:0 1px 0 #fff}
-.controls .panel .emotesPages li > a {background:#efefef!important; box-shadow:inset 0 1px 0 #fff, inset 0 -1px 0 #ddd!important}
-.controls .panel .emotesPages li > a:not(.disabled):hover {background:#fff!important}
-.controls .panel .emotesPages li > a:not(.disabled):active {background:#ddd!important; box-shadow:none!important}
+.controls .panel .emoteGrid, .controls .panel .emotePages {box-shadow:0 1px 0 #fff}
+.controls .panel .emotePages li > a {background:#efefef!important; box-shadow:inset 0 1px 0 #fff, inset 0 -1px 0 #ddd!important}
+.controls .panel .emotePages li > a:not(.disabled):hover {background:#fff!important}
+.controls .panel .emotePages li > a:not(.disabled):active {background:#ddd!important; box-shadow:none!important}
 .p div.avatar {padding:5px 0 6px 0}
 /* Deleted posts */
 .deleted, .deleted .hdr, .deleted .hdr a, .hiddenPost, .hiddenPost .hdr, .hiddenPost .hdr a {color:#888}
