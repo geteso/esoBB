@@ -2003,9 +2003,13 @@ navs: {
 			}
 			back.href = "#" + Conversation.back;
 			back.title = eso.language["backTitle"].replace("%s", Conversation.back + 1);
-			var top = Math.max(1, rail.topFor(Conversation.back));
+			var top = rail.topFor(Conversation.back), bottom = rail.track.clientHeight - rail.handle.offsetHeight - top;
+			back.style.borderTopWidth = top < 3 ? "0" : "";
+			back.style.borderBottomWidth = bottom < 3 ? "0" : "";
+			if (top < 3) top = 1;
+			if (bottom < 3) bottom = 1;
 			back.style.top = top + "px";
-			back.style.height = Math.max(0, Math.min(rail.handle.offsetHeight, rail.track.clientHeight - 1 - top)) + "px";
+			back.style.height = Math.max(0, rail.track.clientHeight - top - bottom) + "px";
 		},
 
 		// Previous/Next: move up or down a page's worth of posts. They're steps: no Back area or history entry.
@@ -2757,6 +2761,7 @@ postsDrawn: function(from, to, scrollTo) {
 	
 	Conversation.scrollTo(scrollTo);
 	if (Conversation.nav.stream) Conversation.nav.update();
+	Conversation.updateUnhideLink();
 },
 
 // Scroll to a specific position on the conversation page.

@@ -27,7 +27,7 @@ class Emoticons extends Plugin {
 
 var $id = "Emoticons";
 var $name = "Emoticons";
-var $version = "1.1";
+var $version = "1.2";
 var $description = "Converts emoticon text entities into graphic emoticons";
 var $author = "the esoBB team";
 var $defaultConfig = array(
