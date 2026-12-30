@@ -219,6 +219,11 @@ function init()
 			redirect($this->conversation["id"], $this->conversation["slug"], "?start=$this->startFrom");
 		}
 
+		if (isset($_GET["unhideAllPosts"]) and $this->eso->validateToken(@$_GET["token"])) {
+			$this->unhideAllPosts();
+			redirect($this->conversation["id"], $this->conversation["slug"], "?start=$this->startFrom");
+		}
+
 		// Show a hidden post.
 		if (isset($_GET["showHiddenPost"])) $this->showingHiddenPost = (int)$_GET["showHiddenPost"];
 
@@ -262,11 +267,13 @@ function init()
 			foreach ($align as $k => $v)
 				$avatarAlignmentOptions .= "<option value='$k'" . (@$_SESSION["avatarAlignment"] == $k ? " selected='selected'" : "") . ">$v</option>";
 			// Add it to the bar.
-			$this->eso->addToBar("right", "<form action='" . curLink() . "' method='post' id='displayAvatars'><div><input type='hidden' name='token' value='{$_SESSION["token"]}'/>{$language["Display avatars"]}<select onchange='Conversation.changeAvatarAlignment(this.value)' name='avatarAlignment'>$avatarAlignmentOptions</select> <noscript><div style='display:inline'>" . $this->eso->skin->button(array("value" => $language["Save changes"])) . "</div></noscript></div></form>", 100);
+			$form = "<form action='" . curLink() . "' method='post' id='displayAvatars'><div><input type='hidden' name='token' value='{$_SESSION["token"]}'/><label>{$language["Display avatars"]}<select onchange='Conversation.changeAvatarAlignment(this.value)' name='avatarAlignment'>$avatarAlignmentOptions</select></label> <noscript><div style='display:inline'>" . $this->eso->skin->button(array("value" => $language["Save changes"])) . "</div></noscript></div></form>";
+			$this->eso->addToBar("right", $this->eso->htmlDropdown("My settings", $form, array("align" => "right", "button" => true, "panel" => true, "inline" => true)), 100);
 		}
 
 		// Add the conversation's menu to the bar.
-		$menu = $this->getConversationMenu();
+		$hiddenPosts = $this->getHiddenPosts();
+		$menu = $this->getConversationMenu($hiddenPosts);
 		$this->callHook("getConversationControls", array(&$menu));
 		if ($menu) $this->eso->addToBar("right", $menu, 400);
 		
@@ -294,7 +301,8 @@ function init()
 			"lastPostTime" => (int)@$this->conversation["lastPostTime"],
 			"lastRead" => ($this->eso->user and $this->conversation["id"])
 				? max(0, min($this->conversation["postCount"], $this->conversation["lastRead"]))
-				: $this->conversation["postCount"]
+				: $this->conversation["postCount"],
+			"hiddenPosts" => $hiddenPosts
 		));
 		
 		// Update the user's last read.
@@ -544,6 +552,14 @@ function ajax()
 
 			// After unhiding the post, return its details from the database.
 			if ($this->unhidePost($postId)) return $this->getPosts(array("postIds" => $postId), true);
+			break;
+
+		case "unhideAllPosts":
+			if (!$this->eso->validateToken(@$_POST["token"])) return;
+			if (!$this->conversation = $this->getConversation((int)@$_POST["id"])) return;
+
+			$postIds = implode(",", array_filter(array_map("intval", explode(",", (string)@$_POST["postIds"]))));
+			if ($this->unhideAllPosts() and $postIds) return $this->getPosts(array("postIds" => $postIds), true);
 			break;
 
 		// Show a hidden post's content without unhiding it.
@@ -900,7 +916,7 @@ function getPosts($criteria = array(), $display = false)
 }
 
 // Get the items in the conversation's menu in the bar.
-function getConversationMenu()
+function getConversationMenu($hiddenPosts = array())
 {
 	global $language;
 	if (!$this->eso->user) return array();
@@ -914,6 +930,7 @@ function getConversationMenu()
 		200 => $this->eso->htmlButton("#", $language["Conversation title"], array("onclick" => "return Conversation.copyTitle()")),
 		300 => $this->eso->htmlButton(makeLink($id, $slug), $language["Permalink"], array("onclick" => "return copyText(this.href)"))
 	)));
+	$menu[150] = $this->eso->htmlButton(makeLink($id, $slug, "?unhideAllPosts", $start, $token), $language["Unhide all posts"], array("id" => "unhideLink", "onclick" => "return Conversation.unhideAllPosts()", "style" => $hiddenPosts ? "" : "display:none!important"));
 	if ($this->canLock() === true) $menu[200] = "<a href='" . makeLink($id, $slug, "?toggleLock", $start, $token) . "' onclick='Conversation.toggleLock();return false'><span class='button buttonSmall'><input type='submit' id='lockLink' value='" . $language[$this->conversation["locked"] ? "Unlock" : "Lock"] . "'></span></a>";
 	if ($this->canSticky() === true) $menu[300] = "<a href='" . makeLink($id, $slug, "?toggleSticky", $start, $token) . "' onclick='Conversation.toggleSticky();return false'><span class='button buttonSmall'><input type='submit' id='stickyLink' value='" . $language[in_array("sticky", $this->conversation["labels"]) ? "Unsticky" : "Sticky"] . "'></span></a>";
 	if ($this->canDeleteConversation() === true) $menu[400] = $this->eso->htmlButton(makeLink($id, $slug, "?delete", $token), $language["Delete conversation"], array("onclick" => "return Conversation.deleteConversation()"));
@@ -1141,6 +1158,18 @@ function getEditControls($id)
 	
 	$this->callHook("getEditControls", array(&$controls, $id));
 	ksort($controls);
+
+	$buttons = array();
+	foreach ($controls as $k => $v) if ($k > 50 and $k < 950) $buttons[$k] = $v;
+	$max = (int)$config["maxFormattingButtons"];
+	if ($max and count($buttons) > $max + 1) {
+		$more = array_slice($buttons, $max, null, true);
+		$controls = array_diff_key($controls, $more);
+		$controls[949] = $this->eso->htmlDropdown("More", $more);
+		ksort($controls);
+	}
+
+	foreach ($controls as $k => $v) if (is_array($v)) $controls[$k] = $this->eso->htmlControls($v);
 	
 	return $controls;
 }
@@ -1361,6 +1390,36 @@ function unhidePost($postId)
 	$this->callHook("unhidePost", array($postId));
 
 	return true;
+}
+
+// Unhide all the posts the user has hidden in this conversation.
+function unhideAllPosts()
+{
+	if (!$this->eso->user) {
+		$this->eso->message("noPermission");
+		return false;
+	}
+
+	global $config;
+	$conversationId = (int)$this->conversation["id"];
+	$memberId = (int)$this->eso->user["memberId"];
+	$hidePosts = array_filter(explode(",", (string)@$this->conversation["hidePosts"]));
+	$this->eso->db->queryPrepared("UPDATE {$config["tablePrefix"]}status SET hidePosts=NULL WHERE conversationId=? AND memberId=?", "ii", $conversationId, $memberId);
+	$this->conversation["hidePosts"] = "";
+
+	foreach ($hidePosts as $postId) $this->callHook("unhidePost", array((int)$postId));
+
+	return true;
+}
+
+function getHiddenPosts()
+{
+	global $config;
+	$hiddenPosts = array();
+	if (!$this->rememberHidePosts() or empty($this->conversation["hidePosts"])) return $hiddenPosts;
+	$result = $this->eso->db->fetchPrepared("SELECT postId FROM {$config["tablePrefix"]}posts WHERE conversationId=? AND deleteMember IS NULL AND FIND_IN_SET(postId, ?)", "is", (int)$this->conversation["id"], $this->conversation["hidePosts"]);
+	while ($result and $row = $this->eso->db->fetchRow($result)) $hiddenPosts[] = (int)$row[0];
+	return $hiddenPosts;
 }
 
 // Permanently delete a post.

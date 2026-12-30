@@ -138,7 +138,7 @@ function init()
 	$this->resultsTable[] = array("title" => $language["Last reply"], "class" => "lastPost", "content" => "columnLastReply");
 	
 	// Mark all conversations as read if requested.
-	if (isset($_GET["markAsRead"]) and $this->eso->user and !defined("AJAX_REQUEST"))
+	if (isset($_GET["markAsRead"]) and $this->eso->user and !defined("AJAX_REQUEST") and $this->eso->validateToken(@$_GET["token"]))
 	 	$this->markAllConversationsAsRead();
 	
 	// Construct the SELECT and FROM parts of the final query that gets the result details.
@@ -207,8 +207,10 @@ function init()
 			$this->eso->addToHead("<meta property='og:description' content='" . sprintf($language["forumDescription"], $config["forumTitle"], implode(", ", $tags), $lastTag) . "'/>");
 			$this->eso->addToHead("<meta name='twitter:description' content='" . sprintf($language["forumDescription"], $config["forumTitle"], implode(", ", $tags), $lastTag) . "'/>");
 		}
-		if ($this->eso->user) $this->eso->addToFooter("<a href='" . makeLink("?markAsRead") . "' id='markAsRead'><span class='button buttonSmall'><input type='submit' value='{$language["Mark all conversations as read"]}'></span></a>", 200);
-		if ($this->eso->user) $this->eso->addToFooter("<a href='" . makeLink("conversation/new") . "' id='startConversation'><span class='button buttonSmall'><input type='submit' value='{$language["Start a conversation"]}'></span></a>", 300);
+		$menu = array();
+		if ($this->eso->user) $menu[100] = $this->eso->htmlButton(makeLink("?markAsRead", "&token={$_SESSION["token"]}"), $language["Mark all as read"]);
+		$this->callHook("getSearchControls", array(&$menu));
+		if ($menu) $this->eso->addToBar("right", $menu, 400);
 		
 		// If this is not technically the homepage (if it's a search page) the we don't want it to be indexed.
 		if (@$_GET["q1"] == "search") $this->eso->addToHead("<meta name='robots' content='noindex, noarchive'/>");

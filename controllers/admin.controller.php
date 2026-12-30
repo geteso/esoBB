@@ -306,6 +306,9 @@ function changeIcon()
 	$file = false;
 	$tempFile = false;
 	
+	$favicon = "uploads/icon.ico";
+	$changeFavicon = (empty($config["shortcutIcon"]) or $config["shortcutIcon"] == $favicon);
+	
 	switch ($_POST["icon"]["type"]) {
 		
 		// Upload an icon from the user's computer.
@@ -339,8 +342,12 @@ function changeIcon()
 			// Delete the icon file.
 			if (!empty($config["forumIcon"])) @unlink(PATH_INSTANCE . "/" . $config["forumIcon"]);
 			
-			$config["forumIcon"] = "";
-			$this->writeSettingsConfig(array("forumIcon" => ""));
+			$settings = array("forumIcon" => "");
+			if ($changeFavicon) {
+				@unlink("$iconFile.ico");
+				$settings["shortcutIcon"] = "";
+			}
+			$this->writeSettingsConfig($settings);
 			return true;
 			
 		default: return false;
@@ -365,12 +372,14 @@ function changeIcon()
 		return false;
 	}
 	
+	$settings = array("forumIcon" => "uploads/" . basename($result["path"]));
+	if ($changeFavicon) $settings["shortcutIcon"] = $this->eso->uploader->saveAsFavicon($file, "$iconFile.ico") ? $favicon : "";
+	
 	// Clean up temporary file if needed.
 	if ($tempFile) @unlink($file);
 	
 	// Update config with the new icon path.
-	$config["forumIcon"] = "uploads/" . basename($result["path"]);
-	$this->writeSettingsConfig(array("forumIcon" => $config["forumIcon"]));
+	$this->writeSettingsConfig($settings);
 	
 	return true;
 }
@@ -630,6 +639,10 @@ function pluginsAjax(&$adminController)
 		case "delete":
 			if (!$this->eso->validateToken(@$_POST["token"])) return;
 			return $this->deletePlugin(@$_POST["id"], !empty($_POST["deleteData"]));
+
+		case "settings":
+			if (!$this->eso->validateToken(@$_POST["token"])) return;
+			foreach ($this->plugins as $id => $plugin) if ($id === @$_POST["plugin"]) return $plugin["plugin"]->settingsAjax();
 	}
 }
 

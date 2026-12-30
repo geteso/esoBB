@@ -413,18 +413,20 @@ toggle: function(link) {
 	var keep = wasOpen ? (parentMenu ? this.wrapper(parentMenu) : null) : wrapper;
 
 	this.closeAll(true, keep);
-	if (!wasOpen) this.open(wrapper, menu, link);
+	if (!wasOpen) {
+		wrapper.className += " open";
+		this.settle(menu);
+		this.place(wrapper, menu, link);
+		this.animate(menu, true);
+	}
 	return false;
 },
 
 // Show a dropdown menu.
-open: function(wrapper, menu, link) {
+place: function(wrapper, menu, link) {
 	var t = link.getBoundingClientRect();
 	var clipper = this.clipper(link);
 	var row = clipper ? clipper.getBoundingClientRect() : t;
-	wrapper.className += " open";
-
-	this.settle(menu);
 
 	menu.style.left = "0px";
 	menu.style.top = "0px";
@@ -445,6 +447,7 @@ open: function(wrapper, menu, link) {
 
 		this.setClass(wrapper, "flyLeft", flyLeft);
 		this.setClass(wrapper, "flyRight", !flyLeft);
+		this.setClass(this.wrapper(parentMenu), "turned", this.hasClass(this.wrapper(parentMenu), flyLeft ? "flyRight" : "flyLeft"));
 		box = menu.getBoundingClientRect();
 		w = box.width; h = box.height;
 		parent = parentMenu.getBoundingClientRect();
@@ -457,6 +460,7 @@ open: function(wrapper, menu, link) {
 	// A menu in a control row hangs off the bottom edge of that row.
 	else {
 		left = alignRight ? t.right - w : t.left;
+		if (alignRight && left + w < this.width(wrapper)) left = t.left;
 		var bottom = row.bottom, above = row.top;
 		if (clipper) {
 			var gap = parseFloat(this.style(clipper, "paddingTop")) || 0;
@@ -468,11 +472,33 @@ open: function(wrapper, menu, link) {
 		top = (bottom + h > vh && above - h >= 0) ? above - h : bottom;
 	}
 
-	left = Math.max(0, Math.min(left, vw - w));
-	menu.style.left = left + "px";
-	menu.style.top = Math.max(0, top) + "px";
+	box = menu.getBoundingClientRect();
+	menu.style.left = Math.max(0, Math.min(left, vw - w)) - box.left + (parseFloat(this.style(menu, "marginLeft")) || 0) + "px";
+	menu.style.top = Math.max(0, top) - box.top + (parseFloat(this.style(menu, "marginTop")) || 0) + "px";
+},
 
-	this.animate(menu, true);
+width: function(wrapper) {
+	var open = this.hasClass(wrapper, "open"), menu = this.menu(wrapper), inner = 0;
+	if (!open) wrapper.className += " open";
+	for (var i = 0; i < menu.children.length; i++)
+		if (this.hasClass(menu.children[i], "dropdown")) inner = Math.max(inner, this.width(menu.children[i]));
+	var width = menu.offsetWidth + inner;
+	if (!open) this.setClass(wrapper, "open", false);
+	return width;
+},
+
+resized: function() {
+	var width = document.documentElement.clientWidth;
+	if (width == this.pageWidth) return;
+	this.pageWidth = width;
+	Bar.fit();
+	var wrappers = getElementsByClassName(document, "dropdown");
+	for (var i = 0; i < wrappers.length; i++) {
+		if (!this.hasClass(wrappers[i], "open")) continue;
+		var link = getElementsByClassName(wrappers[i], "dropdownToggle")[0], menu = this.menu(wrappers[i]);
+		if (!link.getClientRects().length) this.setClass(wrappers[i], "open", false);
+		else { this.settle(menu); this.place(wrappers[i], menu, link); }
+	}
 },
 
 // Cancel the ongoing animation of a menu (so its size can be measured).
@@ -528,22 +554,97 @@ init: function() {
 		if (!Dropdown.wrapper(e.target || e.srcElement)) Dropdown.closeAll(true);
 	};
 	var escape = function(e) { e = e || window.event; if (e.keyCode == 27) Dropdown.closeAll(true); };
-	var close = function() { Dropdown.closeAll(); };
+	var resized = function() { Dropdown.resized(); };
+	this.pageWidth = document.documentElement.clientWidth;
 	if (document.addEventListener) {
 		document.addEventListener("click", outside, false);
 		document.addEventListener("keydown", escape, false);
-		window.addEventListener("scroll", close, true);
-		window.addEventListener("resize", close, false);
+		window.addEventListener("resize", resized, false);
+		window.addEventListener("load", resized, false);
 	} else if (document.attachEvent) {
 		document.attachEvent("onclick", outside);
 		document.attachEvent("onkeydown", escape);
-		window.attachEvent("onscroll", close);
-		window.attachEvent("onresize", close);
+		window.attachEvent("onresize", resized);
+		window.attachEvent("onload", resized);
 	}
 }
 
 };
 Dropdown.init();
+
+// The navigation bar.
+var Bar = {
+
+moved: [],
+
+// Get the width of a list item, with its margins.
+width: function(item) {
+	return item.offsetWidth ? item.getBoundingClientRect().width + parseFloat(Dropdown.style(item, "marginLeft")) + parseFloat(Dropdown.style(item, "marginRight")) : 0;
+},
+
+fit: function() {
+	var bar = getById("bar"), more = getById("barMore");
+	if (!more) return;
+	var menu = Dropdown.menu(more.firstChild), left = getElementsByClassName(bar, "fl")[0], right = getElementsByClassName(bar, "fr")[0];
+	for (var i = 0; i < this.moved.length; i++) {
+		this.moved[i].item.appendChild(this.moved[i].content);
+		this.align(this.moved[i].item, this.moved[i].item.parentNode == right);
+	}
+	this.moved = [];
+	menu.innerHTML = "";
+	more.style.display = "none";
+	Dropdown.setClass(bar, "noUser", false);
+
+	var margins = parseFloat(Dropdown.style(bar, "paddingLeft")) + parseFloat(Dropdown.style(bar, "paddingRight")), room = bar.clientWidth - margins;
+	if (margins < 50) room = Math.min(room, 521 - window.innerWidth + bar.clientWidth);
+	var used = 0, items = left.children, others = right ? right.children : [];
+	for (var i = 0; i < items.length; i++) used += this.width(items[i]);
+	var usedRight = 0;
+	for (var i = 0; i < others.length; i++) usedRight += this.width(others[i]);
+	if (used + (usedRight ? usedRight + 10 : 0) <= room) return;
+
+	more.style.display = "";
+	used += this.width(more.parentNode);
+	for (var i = 0; i < others.length; i++) this.move(others[i], menu, null);
+	var first = menu.firstChild;
+	for (var i = items.length - 1; i > 0 && used > room; i--) {
+		var content = items[i].firstChild;
+		if (content.id == "profile") {
+			used -= this.width(items[0]);
+			Dropdown.setClass(bar, "noUser", true);
+			used += this.width(items[i]);
+			if (used <= room) break;
+		}
+		if (content == more || content.id == "logout" || !this.width(items[i])) continue;
+		used -= this.width(items[i]);
+		this.move(items[i], menu, menu.firstChild);
+	}
+	if (!menu.firstChild) more.style.display = "none";
+	if (first && first != menu.firstChild) {
+		var divider = document.createElement("span");
+		divider.className = "divider";
+		menu.insertBefore(divider, first);
+	}
+
+	// Open the menus towards the side with more room.
+	var box = more.firstChild.firstChild.getBoundingClientRect();
+	this.align(more, box.left > document.documentElement.clientWidth - box.right);
+},
+
+// Set which way the dropdowns in an element open.
+align: function(element, right) {
+	var dropdowns = getElementsByClassName(element, "dropdown");
+	for (var i = 0; i < dropdowns.length; i++) Dropdown.setClass(dropdowns[i], "alignRight", right);
+},
+
+// Move a list item's content into the menu.
+move: function(item, menu, before) {
+	if (!item.firstChild) return;
+	this.moved.push({item: item, content: item.firstChild});
+	menu.insertBefore(item.firstChild, before);
+}
+
+};
 
 // Show the login form (we're really just scrolling up to it.)
 function showLogin() {
@@ -809,7 +910,8 @@ doRequest: function(request) {
 	request.http = window.ActiveXObject ? new ActiveXObject("Microsoft.XMLHTTP") : new XMLHttpRequest();
 	// Open a connection.
 	request.http.open("POST", request.url, true);
-	request.http.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
+	var isForm = window.FormData && request.post instanceof FormData;
+	if (!isForm) request.http.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
 	
 	// If the request has a timeout (in seconds), give up on it after that long.  It will be treated like a lost connection.
 	if (request.timeout && "timeout" in request.http) request.http.timeout = request.timeout * 1000;
@@ -914,7 +1016,12 @@ doRequest: function(request) {
 		 
 	// Send the request data - the currently logged in user (so we can check if we're still logged in), the current 
 	// token, and the request-specific post data.
-	request.http.send("loggedInAs=" + (eso.user ? eso.user : "") + "&token=" + eso.token + "&" + (request.post ? request.post : ""));
+	if (isForm) {
+		request.post.set("loggedInAs", eso.user ? eso.user : "");
+		request.post.set("token", eso.token);
+		request.http.send(request.post);
+	}
+	else request.http.send("loggedInAs=" + (eso.user ? eso.user : "") + "&token=" + eso.token + "&" + (request.post ? request.post : ""));
 	
 	// Now we're loading... If there's an element with the id "loading", show it.
 	this.loading = true;
@@ -1152,6 +1259,7 @@ paginations: [], // An array of the pagination bars (0 => top bar, 1 => bottom b
 id: false, // The conversation ID.
 title: "", // The title of the conversation.
 posts: [], // Array of all the posts we have data for - i.e. the post cache.
+hiddenPosts: {}, // Which posts the user has hidden, by post ID (including ones we don't have data for).
 startFrom: 0, // What post are we starting from?
 postCount: 0, // The total number of posts in the conversation.
 lastActionTime: null, // The conversation's last action time.
@@ -1174,6 +1282,7 @@ init: function() {
 		this.startFrom = parseInt(eso.conversation.startFrom) || 0;
 		this.lastActionTime = eso.conversation.lastActionTime;
 		this.lastRead = eso.conversation.lastRead;
+		for (var i in eso.conversation.hiddenPosts) this.hiddenPosts[eso.conversation.hiddenPosts[i]] = true;
 	}
 	
 	setInterval(function() {eso.time++}, 1000);
@@ -1446,8 +1555,11 @@ navs: {
 				back.href = "#" + Conversation.back;
 				back.title = eso.language["backTitle"].replace("%s", Conversation.back + 1);
 				// Kept off the buttons' borders at the ends (the track runs 1px under them).
-				back.style.left = "max(1px, " + at.pos + "%)";
-				back.style.right = "max(1px, " + (100 - at.pos - at.width) + "%)";
+				var left = at.pos, right = 100 - at.pos - at.width;
+				back.style.left = left < 1 ? "1px" : left + "%";
+				back.style.right = right < 1 ? "1px" : right + "%";
+				back.style.borderLeftWidth = left < 1 ? "0" : "";
+				back.style.borderRightWidth = right < 1 ? "0" : "";
 			}
 		},
 
@@ -3237,6 +3349,47 @@ unhidePost: function(postId) {
 	});
 },
 
+// Unhide all the posts the user has hidden in this conversation.
+unhideAllPosts: function() {
+	Dropdown.closeAll();
+
+	// Confirm if we're editing any posts.
+	if (Conversation.editingPosts > 0 && !confirm(Conversation.beforeUnload())) return false;
+	else Conversation.editingPosts = 0;
+
+	Conversation.reloadPosts(Conversation.startFrom, null, true);
+
+	var postIds = [];
+	for (var id in Conversation.hiddenPosts) if (Conversation.hiddenPosts[id]) postIds.push(id);
+
+	Ajax.request({
+		"url": eso.baseURL + "ajax.php?controller=conversation",
+		"post": "action=unhideAllPosts&id=" + Conversation.id + "&postIds=" + postIds.join(","),
+		"success": function() {
+			if (this.messages) return;
+
+			var place = Conversation.navs.rail.place(), posts = [];
+			for (var i in this.result) Conversation.posts[i] = this.result[i];
+			Conversation.hiddenPosts = {};
+			Conversation.displayPosts();
+			Conversation.navs.rail.restore(place);
+			for (var i in this.result) {
+				var post = getById("p" + this.result[i].id);
+				if (post && post.getBoundingClientRect().top >= 0) posts.push(post);
+			}
+			for (var i = 0; i < posts.length; i++) Conversation.animateNewPost(posts[i]);
+		}
+	});
+	return false;
+},
+
+updateUnhideLink: function() {
+	var hidden = false, links = document.querySelectorAll("[id=unhideLink]");
+	for (var i in Conversation.posts) Conversation.hiddenPosts[Conversation.posts[i].id] = Conversation.posts[i].hiddenByUser;
+	for (var id in Conversation.hiddenPosts) if (Conversation.hiddenPosts[id]) hidden = true;
+	for (var i = 0; i < links.length; i++) links[i].style.cssText = hidden ? "" : "display:none!important";
+},
+
 // Show the contents of a hidden post without unhiding it.
 showHiddenPost: function(postId) {
 
@@ -3665,8 +3818,9 @@ setContent: function(id, value) {
 
 // Apply formatting to an area.
 format: function(id, format, tagStart, tagEnd, selectArgument, defaultArgumentValue) {
+	Dropdown.closeAll(true);
 	var editor = Conversation.editors[id];
-	if (editor && editor.format(format) !== false) return;
+	if (editor && editor.format(format, tagStart, tagEnd) !== false) return;
 	Conversation.wrapText(getById(id + "-textarea"), tagStart, tagEnd, selectArgument, defaultArgumentValue);
 },
 
@@ -3723,6 +3877,7 @@ insertText: function(textarea, text) {
 // Add text to the reply area, with the options of wrapping it around a selection and selecting a part of it when it's
 // inserted.
 wrapText: function(textarea, tagStart, tagEnd, selectArgument, defaultArgumentValue) {
+	Dropdown.closeAll(true);
 	
 	// Save the scroll position of the textarea.
 	var scrollTop = textarea.scrollTop;

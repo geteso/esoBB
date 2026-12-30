@@ -128,6 +128,7 @@ $defaultConfig = array(
 "postsPerPage" => 20, // Maximum number of posts to display on each page of a conversation.
 "timeBetweenPosts" => 10, // Minimum number of seconds between a user's post.
 "maxCharsPerPost" => 50000, // Maximum number of characters per post.
+"maxFormattingButtons" => 10, // Maximum number of formatting buttons to show before the rest go in a "More" dropdown. 0 for no limit.
 "autoReloadIntervalStart" => 4, // Initial number of seconds before checking for new posts on the conversation view.
 "autoReloadIntervalMultiplier" => 1.5, // Each time we check for new posts and there are none, multiply the number of seconds by this.
 // ex. after 4 seconds, check for new posts.  If there are none: after 4*1.5 = 6 seconds check for new posts. If there are none: after 6*1.5 = 9 seconds check for new posts.

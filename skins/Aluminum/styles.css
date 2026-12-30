@@ -14,37 +14,44 @@ a.external:active:after {-webkit-filter:saturate(0) contrast(25%) drop-shadow(0 
 .dropdownToggle::after {content:''; height:6px; width:9px; margin-left:4px; background:url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMCA2Ij48cGF0aCBmaWxsPSJub25lIiBzdHJva2U9IiMwMDM0ODMiIHN0cm9rZS1saW5lY2FwPSJzcXVhcmUiIHN0cm9rZS13aWR0aD0iMS40IiBkPSJNMS4yIDEuMiA1IDUgOC44IDEuMiIvPjwvc3ZnPg==') no-repeat center; background-size:contain; display:inline-block}
 .dropdownToggle:hover::after {-webkit-filter:saturate(0) drop-shadow(0 1px 0 #fff); filter:saturate(0) drop-shadow(0 1px 0 #fff)}
 .dropdown.open > .dropdownToggle::after {-webkit-transform:rotate(180deg); transform:rotate(180deg)}
+.dropdown.open > .dropdownToggle:hover::after {-webkit-filter:saturate(0) drop-shadow(0 -1px 0 #fff); filter:saturate(0) drop-shadow(0 -1px 0 #fff)}
 .dropdown > .dropdownMenu {background:#e4e4e4; border:1px solid gray; box-shadow:0 2px 3px 0 #ababab}
 .dropdown > .dropdownMenu > a {background:rgba(0,0,0,0.1); box-shadow:rgba(255,255,255,0.5) 0 1px}
 .dropdown > .dropdownMenu > a:hover {background-color:#fff; text-decoration:none}
 .dropdown > .dropdownMenu > a:active {background-color:#888}
 .dropdown > .dropdownMenu > a:last-child {box-shadow:none}
-#bar .dropdownToggle::after, #ftr .bar .dropdownToggle::after {display:none}
-#bar .dropdownToggle .button::after, #ftr .bar .dropdownToggle .button::after {content:''; height:6px; width:9px; margin-right:5px; background:url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMCA2Ij48cGF0aCBmaWxsPSJub25lIiBzdHJva2U9IiMwMDAiIHN0cm9rZS1saW5lY2FwPSJzcXVhcmUiIHN0cm9rZS13aWR0aD0iMS40IiBkPSJNMS4yIDEuMiA1IDUgOC44IDEuMiIvPjwvc3ZnPg==') no-repeat center; background-size:contain; display:inline-block; -webkit-filter:drop-shadow(0 1px 0 #ececec); filter:drop-shadow(0 1px 0 #ececec)}
-#bar .dropdown.open > .dropdownToggle .button::after, #ftr .bar .dropdown.open > .dropdownToggle .button::after {-webkit-transform:rotate(180deg); transform:rotate(180deg)}
-#bar .dropdown > .dropdownMenu, #ftr .bar .dropdown > .dropdownMenu {border:0; box-shadow:0 1px 3px 1px #ababab}
-#bar .dropdownMenu a, #ftr .bar .dropdownMenu a {background:unset!important; border-bottom:0!important; box-shadow:unset!important; text-shadow:unset!important}
-#bar .dropdownMenu a:hover, #ftr .bar .dropdownMenu a:hover {background:unset!important}
+.dropdownMenu.panel {background:#efefef; border:1px solid #bbb!important}
+#bar .dropdownToggle::after {display:none}
+#bar .dropdownToggle .button::after {content:''; height:7px; width:11px; margin-right:5px; background:url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMCA2Ij48cGF0aCBmaWxsPSJub25lIiBzdHJva2U9IiMwMDAiIHN0cm9rZS1saW5lY2FwPSJzcXVhcmUiIHN0cm9rZS13aWR0aD0iMS40IiBkPSJNMS4yIDEuMiA1IDUgOC44IDEuMiIvPjwvc3ZnPg==') no-repeat center; background-size:contain; display:inline-block; -webkit-filter:drop-shadow(0 1px 0 #ececec); filter:drop-shadow(0 1px 0 #ececec)}
+#bar .dropdown.open > .dropdownToggle .button::after {-webkit-transform:rotate(180deg); transform:rotate(180deg); -webkit-filter:drop-shadow(0 -1px 0 #ececec); filter:drop-shadow(0 -1px 0 #ececec)}
+#bar .dropdown > .dropdownMenu {border:0; box-shadow:0 1px 3px 1px #ababab}
+#bar .dropdownMenu a {background:unset!important; border-bottom:0!important; box-shadow:unset!important; text-shadow:unset!important}
+#bar .dropdownMenu a:hover {background:unset!important}
 .dropdownMenu .button {--button-edge:0 0 0 transparent}
+#bar .dropdownMenu > :not(:first-child) {--menu-edge:#4e4e4e; --menu-top:1px}
+#bar .dropdownMenu.panel {background:linear-gradient(#f7f7f7, #aeaeae); border-color:#4e4e4e!important; box-shadow:0 calc(var(--menu-top) - 1px) 0 var(--menu-edge), 0 1px 3px 1px #ababab}
+#bar .dropdownMenu .button, #bar .dropdownMenu.panel {border-top-color:var(--menu-edge)!important}
+#bar .dropdownMenu > .divider {background:#bbb; border:solid #4e4e4e; border-width:0 1px; box-shadow:inset 0 1px 0 #ccc}
 /* Sub-dropdowns */
 .dropdownMenu .dropdown > .dropdownToggle::after {height:9px; width:6px}
 .dropdownMenu .dropdown:not(.open) > .dropdownToggle::after {float:right; margin:4px 0 0 6px; background-image:url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2IDEwIj48cGF0aCBmaWxsPSJub25lIiBzdHJva2U9IiMwMDAiIHN0cm9rZS1saW5lY2FwPSJzcXVhcmUiIHN0cm9rZS13aWR0aD0iMS40IiBkPSJNMS4yIDEuMiA1IDUgMS4yIDguOCIvPjwvc3ZnPg==')}
 .dropdown.alignRight > .dropdownMenu .dropdown:not(.open) > .dropdownToggle::after {float:left; margin:4px 6px 0 0; background-image:url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2IDEwIj48cGF0aCBmaWxsPSJub25lIiBzdHJva2U9IiMwMDAiIHN0cm9rZS1saW5lY2FwPSJzcXVhcmUiIHN0cm9rZS13aWR0aD0iMS40IiBkPSJNNC44IDEuMiAxIDUgNC44IDguOCIvPjwvc3ZnPg==')}
 .dropdownMenu .dropdown.flyRight > .dropdownToggle::after {float:right; margin:4px 0 0 6px; background-image:url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2IDEwIj48cGF0aCBmaWxsPSJub25lIiBzdHJva2U9IiMwMDAiIHN0cm9rZS1saW5lY2FwPSJzcXVhcmUiIHN0cm9rZS13aWR0aD0iMS40IiBkPSJNMS4yIDEuMiA1IDUgMS4yIDguOCIvPjwvc3ZnPg==')}
 .dropdownMenu .dropdown.flyLeft > .dropdownToggle::after {float:left; margin:4px 6px 0 0; background-image:url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2IDEwIj48cGF0aCBmaWxsPSJub25lIiBzdHJva2U9IiMwMDAiIHN0cm9rZS1saW5lY2FwPSJzcXVhcmUiIHN0cm9rZS13aWR0aD0iMS40IiBkPSJNNC44IDEuMiAxIDUgNC44IDguOCIvPjwvc3ZnPg==')}
-#bar .dropdownMenu .dropdown:not(.open) > .dropdownToggle .button::after, #ftr .bar .dropdownMenu .dropdown:not(.open) > .dropdownToggle .button::after {height:9px; width:6px; background-image:url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2IDEwIj48cGF0aCBmaWxsPSJub25lIiBzdHJva2U9IiMwMDAiIHN0cm9rZS1saW5lY2FwPSJzcXVhcmUiIHN0cm9rZS13aWR0aD0iMS40IiBkPSJNMS4yIDEuMiA1IDUgMS4yIDguOCIvPjwvc3ZnPg==')}
-#bar .dropdown.alignRight > .dropdownMenu .dropdown:not(.open) > .dropdownToggle .button::after, #ftr .bar .dropdown.alignRight > .dropdownMenu .dropdown:not(.open) > .dropdownToggle .button::after {background-image:url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2IDEwIj48cGF0aCBmaWxsPSJub25lIiBzdHJva2U9IiMwMDAiIHN0cm9rZS1saW5lY2FwPSJzcXVhcmUiIHN0cm9rZS13aWR0aD0iMS40IiBkPSJNNC44IDEuMiAxIDUgNC44IDguOCIvPjwvc3ZnPg==')}
-#bar .dropdownMenu .dropdown.flyRight > .dropdownToggle .button::after, #ftr .bar .dropdownMenu .dropdown.flyRight > .dropdownToggle .button::after {height:9px; width:6px; background-image:url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2IDEwIj48cGF0aCBmaWxsPSJub25lIiBzdHJva2U9IiMwMDAiIHN0cm9rZS1saW5lY2FwPSJzcXVhcmUiIHN0cm9rZS13aWR0aD0iMS40IiBkPSJNMS4yIDEuMiA1IDUgMS4yIDguOCIvPjwvc3ZnPg==')}
-#bar .dropdownMenu .dropdown.flyLeft > .dropdownToggle .button::after, #ftr .bar .dropdownMenu .dropdown.flyLeft > .dropdownToggle .button::after {height:9px; width:6px; background-image:url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2IDEwIj48cGF0aCBmaWxsPSJub25lIiBzdHJva2U9IiMwMDAiIHN0cm9rZS1saW5lY2FwPSJzcXVhcmUiIHN0cm9rZS13aWR0aD0iMS40IiBkPSJNNC44IDEuMiAxIDUgNC44IDguOCIvPjwvc3ZnPg==')}
-#bar .dropdownMenu .dropdown > .dropdownToggle .button, #ftr .bar .dropdownMenu .dropdown > .dropdownToggle .button {position:relative}
-#bar .dropdownMenu .dropdown > .dropdownToggle .button::after, #ftr .bar .dropdownMenu .dropdown > .dropdownToggle .button::after {position:absolute; right:5px; left:auto; top:50%; margin:-5px 0 0 0}
-#bar .dropdown.alignRight > .dropdownMenu .dropdown > .dropdownToggle .button::after, #ftr .bar .dropdown.alignRight > .dropdownMenu .dropdown > .dropdownToggle .button::after {left:5px; right:auto}
+#bar .dropdownMenu .dropdown:not(.open) > .dropdownToggle .button::after {height:11px; width:7px; background-image:url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2IDEwIj48cGF0aCBmaWxsPSJub25lIiBzdHJva2U9IiMwMDAiIHN0cm9rZS1saW5lY2FwPSJzcXVhcmUiIHN0cm9rZS13aWR0aD0iMS40IiBkPSJNMS4yIDEuMiA1IDUgMS4yIDguOCIvPjwvc3ZnPg==')}
+#bar .dropdown.alignRight > .dropdownMenu .dropdown:not(.open) > .dropdownToggle .button::after {background-image:url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2IDEwIj48cGF0aCBmaWxsPSJub25lIiBzdHJva2U9IiMwMDAiIHN0cm9rZS1saW5lY2FwPSJzcXVhcmUiIHN0cm9rZS13aWR0aD0iMS40IiBkPSJNNC44IDEuMiAxIDUgNC44IDguOCIvPjwvc3ZnPg==')}
+#bar .dropdownMenu .dropdown.flyRight > .dropdownToggle .button::after {height:11px; width:7px; background-image:url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2IDEwIj48cGF0aCBmaWxsPSJub25lIiBzdHJva2U9IiMwMDAiIHN0cm9rZS1saW5lY2FwPSJzcXVhcmUiIHN0cm9rZS13aWR0aD0iMS40IiBkPSJNMS4yIDEuMiA1IDUgMS4yIDguOCIvPjwvc3ZnPg==')}
+#bar .dropdownMenu .dropdown.flyLeft > .dropdownToggle .button::after {height:11px; width:7px; background-image:url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2IDEwIj48cGF0aCBmaWxsPSJub25lIiBzdHJva2U9IiMwMDAiIHN0cm9rZS1saW5lY2FwPSJzcXVhcmUiIHN0cm9rZS13aWR0aD0iMS40IiBkPSJNNC44IDEuMiAxIDUgNC44IDguOCIvPjwvc3ZnPg==')}
+#bar .dropdownMenu .dropdown > .dropdownToggle .button {position:relative}
+#bar .dropdownMenu .dropdown > .dropdownToggle .button::after {position:absolute; right:5px; left:auto; top:50%; margin:-6px 0 0 0}
+#bar .dropdown.alignRight > .dropdownMenu .dropdown > .dropdownToggle .button::after {left:5px; right:auto}
 .dropdownMenu .dropdown > .dropdownMenu {border:1px solid gray}
 .dropdownMenu .dropdown.flyLeft > .dropdownMenu {clip-path:inset(-9999px 0 -9999px -9999px)}
 .dropdownMenu .dropdown.flyRight > .dropdownMenu {clip-path:inset(-9999px -9999px -9999px 0)}
-#bar .dropdownMenu .dropdown > .dropdownMenu {margin-top:1px!important}
-#bar .dropdownMenu .dropdown.flyLeft > .dropdownMenu, #ftr .dropdownMenu .dropdown.flyLeft > .dropdownMenu {margin-left:1px!important}
-#bar .dropdownMenu .dropdown.flyRight > .dropdownMenu, #ftr .dropdownMenu .dropdown.flyRight > .dropdownMenu {margin-left:-1px!important}
+#bar .dropdownMenu .dropdown > .dropdownMenu {margin-top:calc(1px - var(--menu-top))!important; padding-top:var(--menu-top)}
+#bar .dropdownMenu .dropdown > .dropdownMenu.panel {padding-top:3px; border-top-width:var(--menu-top)!important}
+#bar .dropdownMenu .dropdown.flyLeft > .dropdownMenu {margin-left:1px!important}
+#bar .dropdownMenu .dropdown.flyRight > .dropdownMenu {margin-left:-1px!important}
 
 /* Misc */
 small, dt {color:#888}
@@ -67,7 +74,7 @@ small a, dt a {color:#55f}
 #forumDescription {color:#555}
 
 /* User bar */
-#bar {background:linear-gradient(#e4e4e4, #a7a7a7); border-bottom:1px solid gray; border-top:1px solid gray; box-shadow:0 0 5px 0 #ababab; text-shadow:#ddd 0 1px}
+#bar {--menu-edge:gray; --menu-top:0px; background:linear-gradient(#e4e4e4, #a7a7a7); border-bottom:1px solid gray; border-top:1px solid gray; box-shadow:0 0 5px 0 #ababab; text-shadow:#ddd 0 1px}
 #bar strong a {color:#000}
 #bar input.text, #displayAvatars select {border-color:#555; box-shadow:0 1px 0 #ccc, inset 0 1px 3px #aaa}
 #displayAvatars select {color:#000; background:#fff; border-radius:0}
@@ -152,8 +159,8 @@ tr.starred td {background:#d7e3f4; border-color:#5f8dd3; border-top:1px solid #5
 #cHdr {padding:10px; background:#d6dce5; border:1px solid #bbb; border-image:linear-gradient(to top, #bbb, #aaa); border-image-slice:1; text-shadow:#e6eaef 0 1px}
 /* Info and title (left part) */
 #cInfo:not(.text) {border-style:none; border-width:1px}
-#cInfo .editable {border-style:dashed; border-width:1px; border-color:#bbb}
-#cInfo .editable:focus {background:#fff; border-style:solid; border-width:1px; border-color:#555; box-shadow:inset 0 1px 3px #aaa}
+#cInfo .editable, .list .editable {border-style:dashed; border-width:1px; border-color:#bbb}
+#cInfo .editable:focus, .list .editable:focus {background:#fff; border-style:solid; border-width:1px; border-color:#555; box-shadow:inset 0 1px 3px #aaa}
 #cTags a {background:#e4e4e4; color:#000}
 #cTags a:hover {background-color:#ccc; text-decoration:none}
 #cTags a:active {background-color:#888}

@@ -32,6 +32,7 @@ var $lastFileInfo = false;
 
 function iniToBytes($value)
 {
+	if (is_numeric($value)) return (int)$value;
 	$l = substr($value, -1);
 	$ret = substr($value, 0, -1);
 	switch(strtoupper($l)){
@@ -64,7 +65,7 @@ function getUploadedFile($key, $allowedTypes = array())
 	$this->lastFileInfo = false;
 
 	// If the uploaded file doesn't exist, then we have to fail.
-	if (!isset($_FILES[$key]) or !is_uploaded_file($_FILES[$key]["tmp_name"])) {
+	if (!isset($_FILES[$key]) or (!$_FILES[$key]["error"] and !is_uploaded_file($_FILES[$key]["tmp_name"]))) {
 		$this->lastError = "fileUploadFailed";
 		return false;
 	}
@@ -555,6 +556,29 @@ function saveAsImage($source, $destination, $options = array())
 	}
 	
 	return array("success" => true, "path" => $destPath, "format" => $outputFormat);
+}
+
+// Save an image as a favicon (.ico), in the sizes that browsers use.
+function saveAsFavicon($source, $destination)
+{
+	$info = $this->getImageInfo($source);
+	if (!$info or !($image = $this->createImageResource($source, $info["mime"]))) return false;
+	
+	$sizes = array(16, 32, 48);
+	$entries = $data = "";
+	foreach ($sizes as $size) {
+		$icon = imagecreatetruecolor($size, $size);
+		imagealphablending($icon, false);
+		imagesavealpha($icon, true);
+		imagecopyresampled($icon, $image, 0, 0, 0, 0, $size, $size, $info["width"], $info["height"]);
+		ob_start();
+		imagepng($icon);
+		$png = ob_get_clean();
+		$entries .= pack("CCCCvvVV", $size, $size, 0, 0, 1, 32, strlen($png), 6 + 16 * count($sizes) + strlen($data));
+		$data .= $png;
+	}
+	
+	return writeFile($destination, pack("vvv", 0, 1, count($sizes)) . $entries . $data);
 }
 
 // Create a thumbnail of an image.

@@ -134,12 +134,12 @@ if ($this->eso->user["memberId"] == $config["rootAdmin"]): ?>
 <li><label for='logoUpload' class='radio'>
 <input type='radio' class='radio' value='upload' name='logo[type]' id='logoUpload'/>
 <?php echo $language["Upload a logo from your computer"]; ?></label>
-<input name='logoUpload' type='file' class='text' size='20' onchange='getById("upload").checked="true"'/></li>
+<input name='logoUpload' type='file' class='text' size='20' onchange='getById("logoUpload").checked="true"'/></li>
 
 <li><label for='logoUrl' class='radio'>
 <input type='radio' class='radio' value='url' name='logo[type]' id='logoUrl'/>
 <?php echo $language["Enter the web address of a logo"]; ?></label>
-<input name='logo[url]' type='text' class='text' onkeypress='getById("url").checked="true"' value=''/></li>
+<input name='logo[url]' type='text' class='text' onkeypress='getById("logoUrl").checked="true"' value=''/></li>
 
 <li><label for='logoNone' class='radio'>
 <input type='radio' class='radio' value='none' name='logo[type]' id='logoNone'/>
@@ -169,12 +169,12 @@ if ($this->eso->user["memberId"] == $config["rootAdmin"]): ?>
 <li><label for='iconUpload' class='radio'>
 <input type='radio' class='radio' value='upload' name='icon[type]' id='iconUpload'/>
 <?php echo $language["Upload an icon from your computer"]; ?></label>
-<input name='iconUpload' type='file' class='text' size='20' onchange='getById("upload").checked="true"'/></li>
+<input name='iconUpload' type='file' class='text' size='20' onchange='getById("iconUpload").checked="true"'/></li>
 
 <li><label for='iconUrl' class='radio'>
 <input type='radio' class='radio' value='url' name='icon[type]' id='iconUrl'/>
 <?php echo $language["Enter the web address of an icon"]; ?></label>
-<input name='icon[url]' type='text' class='text' onkeypress='getById("url").checked="true"' value=''/></li>
+<input name='icon[url]' type='text' class='text' onkeypress='getById("iconUrl").checked="true"' value=''/></li>
 
 <li><label for='iconNone' class='radio'>
 <input type='radio' class='radio' value='none' name='icon[type]' id='iconNone'/>

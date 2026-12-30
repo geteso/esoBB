@@ -122,7 +122,7 @@ foreach ($this->plugins as $k => $plugin):
 <?php // Output plugin settings.
 if (!empty($plugin["settings"])): ?>
 <div id='plugin-<?php echo $k; ?>-settings' class='details'>
-<form action='<?php echo makeLink("admin", "plugins"); ?>' method='post'>
+<form action='<?php echo makeLink("admin", "plugins", "#plugin-$k"); ?>' method='post' enctype='multipart/form-data'>
 <input type='hidden' name='plugin' value='<?php echo $k; ?>'/>
 <input type='hidden' name='token' value='<?php echo $_SESSION["token"]; ?>'/>
 <?php echo $plugin["settings"]; ?>

@@ -113,6 +113,9 @@ function init()
 
 function settings() {}
 function saveSettings() {}
+
+function settingsAjax() {}
+
 function upgrade($oldVersion) {}
 function enable() {}
 

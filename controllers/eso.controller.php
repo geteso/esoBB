@@ -791,7 +791,13 @@ function head()
 	}
 
 	// Custom favicon if any or skin favicon.
-	$head .= "<link rel='shortcut icon' type='image/ico' href='" . (!empty($config["shortcutIcon"]) ? $config["shortcutIcon"] : "skins/{$config["skin"]}/" . (isset($this->skin->favicon) ? $this->skin->favicon : "favicon.ico")) . "'/>";
+	$favicon = "";
+	if (!empty($config["shortcutIcon"])) {
+		$favicon = $config["shortcutIcon"];
+		if ($time = @filemtime(PATH_INSTANCE . "/$favicon")) $favicon .= "?v=$time";
+	}
+	elseif (empty($config["forumIcon"])) $favicon = "skins/{$config["skin"]}/" . (isset($this->skin->favicon) ? $this->skin->favicon : "favicon.ico");
+	if ($favicon) $head .= "<link rel='shortcut icon' type='image/ico' href='$favicon'/>";
 
 	// JavaScript: add the scripts collected in the $this->scripts array (via $this->addScript()).
  	ksort($this->scripts);
@@ -845,7 +851,7 @@ function htmlBar($side, $align = "left")
 	foreach ($this->bar[$side] as $item) {
 		if (is_array($item)) $item = $this->htmlDropdown($button ? "More" : "Actions", $item, array("button" => true, "align" => $align));
 		$html .= "<li>$item</li>";
-		if (strpos($item, "<form") !== 0) $button = true;
+		if (strpos($item, "<form") === false) $button = true;
 	}
 	return $html;
 }
@@ -1111,7 +1117,7 @@ function htmlDropdown($name, $items, $options = array())
 	ksort($items);
 
 	$label = isset($language[$name]) ? $language[$name] : $name;
-	$class = "dropdown" . (@$options["align"] == "right" ? " alignRight" : "");
+	$class = "dropdown" . (@$options["align"] == "right" ? " alignRight" : "") . (!empty($options["inline"]) ? " inline" : "");
 	$toggleAttributes = array("class" => "dropdownToggle", "onclick" => "return Dropdown.toggle(this)");
 
 	$toggle = !empty($options["button"])
@@ -1119,9 +1125,9 @@ function htmlDropdown($name, $items, $options = array())
 		: $this->htmlLink("#", $label, $toggleAttributes);
 
 	$inner = $options;
-	unset($inner["wrap"]);
+	unset($inner["wrap"], $inner["panel"], $inner["inline"]);
 
-	return "<span class='$class'>$toggle<span class='dropdownMenu'>" . $this->htmlControls($items, $inner) . "</span></span>";
+	return "<span class='$class'>$toggle<span class='dropdownMenu" . (!empty($options["panel"]) ? " panel" : "") . "'>" . $this->htmlControls($items, $inner) . "</span></span>";
 }
 
 // Generate a button link (used in lieu of the markup for sitting in a row of buttons).

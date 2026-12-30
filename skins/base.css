@@ -50,14 +50,15 @@ h1#hasForumDescription #forumTitle {font-size:20px}
 #bar .fl li {margin-right:3px}
 #bar .fr li {margin-left:3px}
 #bar strong {font-size:120%}
-#bar form {font-size:90%; margin-top:-1px; margin-bottom:-2px}
+#bar form {font-size:90%}
+#bar li > form, #bar li > .inline form {margin-top:-1px; margin-bottom:-2px}
 #bar .text {width:8em}
 #bar input.text {height:14px; -webkit-appearance:none}
 #bar img {vertical-align:-4px}
 #bar li a span.button {font-size:90%; margin-top:-1px; margin-bottom:2px; display:flex; display:-webkit-flex; display:-webkit-box; display:-moz-box; display:-ms-flexbox}
-#displayAvatars select {height:20px; margin-left:3px}
+#displayAvatars select {height:20px; margin:0 0 0 3px}
 #bar strong#user {margin-right:5px}
-#bar #profile {display:none}
+#bar:not(.noUser) #profile, #bar.noUser #user {display:none}
 /* Dividers */
 #bar li > .vl, li > .vr {display:block; position:relative}	
 #bar li:not(li:first-child) > .vl::after, #bar li:not(li:last-child) > .vr::after {content:''; position:absolute; pointer-events:none}
@@ -147,9 +148,9 @@ small.tags:empty {margin:0}
 #cInfo #cTitle {font-size:180%; font-weight:normal; width:75%; margin:0; word-wrap:break-word; text-overflow:ellipsis}
 #cInfo #cTitle:not(.text) {padding-left:0}
 #cTitle {display:inline-block; padding:5px 2px 3px 2px; line-height:1}
-#cInfo .editable {box-shadow:none}
+#cInfo .editable, .list .editable {box-shadow:none}
 #cInfo .text {width:75%}
-#cInfo .editable {background:none; padding:3px}
+#cInfo .editable, .list .editable {background:none; padding:3px}
 #cInfo dl {margin:0}
 #cInfo dt {clear:left; float:left; line-height:2.1em; margin:5px 5px 0 0; width:32px}
 #cInfo dd {display:block; line-height:2em; margin:0; padding-top:4px}
@@ -161,6 +162,7 @@ small.tags:empty {margin:0}
 #allowed dd {margin:0}
 #allowedList {display:block; font-size:90%; margin:5px 0 7px 0}
 #addMember {width:9em; height:14px; margin:0 -5px 5px 0}
+#addMember, #addMemberSubmit {vertical-align:top}
 
 /* Pagination */
 .pg {font-size:95%; line-height:20px; margin:0 0 10px; display:flex; flex-direction:row; overflow:hidden; padding:0; text-align:center; -webkit-user-select:none; -ms-user-select:none; user-select:none}
@@ -168,7 +170,7 @@ small.tags:empty {margin:0}
 .pg li.middle {cursor:pointer; margin:0 -1px; width:100%; flex:1; min-width:0; z-index:1; position:relative}
 .pg li a {padding:0 10px}
 .pg li a.disabled, .pg li a.disabled:hover, .pg li a.disabled:active {cursor:default; cursor:not-allowed}
-.pg .viewing {cursor:E-resize; cursor:col-resize; margin-top:-1px; position:relative; white-space:nowrap}
+.pg .viewing {cursor:E-resize; cursor:col-resize; margin-top:-1px; position:relative; z-index:1; white-space:nowrap}
 .pg .viewing div {overflow:hidden; padding:0 2px; line-height:20px}
 .pg .unread {display:block; height:20px; margin-top:-21px; overflow:hidden; white-space:nowrap; box-sizing:border-box; padding:0; border:0; clip-path:inset(0 1px 0 0)}
 .pg li.left a, .pg li.right a {cursor:pointer; display:block; float:left; overflow:hidden; text-align:center; white-space:nowrap}
@@ -278,7 +280,7 @@ hr {display:none}
 
 /* Formatting buttons */
 .p .controls, .list .controls {margin:-1px 0 -3px 0}
-.p .controls .formattingButtons {overflow:hidden; display:block; float:left; margin-left:5px; margin-right:5px}
+.p .controls .formattingButtons {display:block; float:left; margin-left:5px; margin-right:5px}
 .p .controls .formattingButtons a span {margin-left:0}
 .p .hdr .formattingButtons a:last-child {margin-right:0}
 #reply-previewCheckbox {margin-top:2px; margin-left:0}
@@ -290,21 +292,27 @@ hr {display:none}
 
 /* Dropdown menus */
 .dropdown {display:inline!important; margin:0!important}
-.dropdown > .dropdownMenu {display:none!important; position:fixed; z-index:100; width:-moz-max-content; width:max-content; white-space:nowrap; margin:0!important; padding:0; font-size:100%!important; line-height:normal; text-align:left}
+.dropdown > .dropdownMenu {display:none!important; position:absolute; z-index:100; width:-moz-max-content; width:max-content; white-space:nowrap; margin:0!important; padding:0; font-size:100%!important; line-height:normal; text-align:left}
 .dropdown.open > .dropdownMenu {display:block!important}
+.dropdownMenu.panel {box-sizing:border-box; padding:3px}
+.dropdownMenu.panel label {margin-left:3px}
+.dropdownMenu > .divider {display:block; height:5px}
+#bar li > .inline label {margin-left:0}
+#bar .fr > li > .dropdown.inline > .dropdownToggle {display:none!important}
+#bar .fr > li > .dropdown.inline > .dropdownMenu {display:inline!important; position:static; padding:0; border:0!important; background:none; box-shadow:none!important}
 .dropdown > .dropdownMenu > a,
 .dropdown > .dropdownMenu > .dropdown > .dropdownToggle {display:block!important; margin:0!important; text-align:inherit!important; width:auto!important; text-decoration:none; white-space:nowrap}
 .dropdownMenu > .dropdown {display:block!important}
 .dropdown.alignRight > .dropdownMenu {text-align:right}
 .dropdown.alignRight > .dropdownMenu .button {-webkit-box-pack:end; -ms-flex-pack:end; justify-content:flex-end}
-#bar .dropdownToggle, #ftr .bar .dropdownToggle {display:inline; align-items:center}
-#bar .dropdownMenu a .button, #ftr .bar .dropdownMenu a .button {width:100%; margin-bottom:0; box-sizing:border-box; height:20px}
+#bar .dropdownToggle {display:inline; align-items:center}
+#bar .dropdownMenu a .button {width:100%; margin-bottom:0; box-sizing:border-box; height:20px}
 .dropdownMenu .dropdown.flyLeft > .dropdownMenu {margin-top: -1px !important; margin-left: 1px !important}
 .dropdownMenu .dropdown.flyRight > .dropdownMenu {margin-top: -1px !important; margin-left: -1px !important}
-#ftr .bar .dropdownMenu a .button {text-align:left}
-#bar .dropdownMenu .dropdown > .dropdownMenu, #ftr .bar .dropdownMenu .dropdown > .dropdownMenu {margin-top:0!important; margin-left:0!important}
-#bar .dropdownMenu .dropdown > .dropdownToggle .button, #ftr .bar .dropdownMenu .dropdown > .dropdownToggle .button {padding-right:12px}
-#bar .dropdown.alignRight > .dropdownMenu .dropdown > .dropdownToggle .button, #ftr .bar .dropdown.alignRight > .dropdownMenu .dropdown > .dropdownToggle .button {padding-left:12px; padding-right:0}
+.dropdownMenu .dropdown.turned > .dropdownMenu {clip-path:none!important}
+#bar .dropdownMenu .dropdown > .dropdownMenu {margin-top:0!important; margin-left:0!important}
+#bar .dropdownMenu .dropdown > .dropdownToggle .button {padding-right:12px}
+#bar .dropdown.alignRight > .dropdownMenu .dropdown > .dropdownToggle .button {padding-left:12px; padding-right:0}
 
 /* Formatting checkbox */
 .formattingCheckbox {font-size:90%!important; display:inline-table!important; margin-left:0!important}
@@ -365,7 +373,7 @@ blockquote p {margin-bottom:.75em}
 #admin .inner {min-height:230px; padding:15px 25px 1px 25px; margin-bottom:15px}
 #admin .stats div {font-size:115%}
 #admin .settingsForm hr {display:block; margin:10px -15px}
-#admin .logoForm label, #admin .iconForm label, #admin .settingsForm label {width:20em}
+#admin .logoForm label, #admin .iconForm label, #admin .settingsForm label, #admin .membersForm label {width:20em}
 #admin .clear {display:none}
 .form.settingsForm input.text {font-size:140%}
 .form.settingsForm.advanced input.text {font-size:100%}
@@ -394,6 +402,7 @@ blockquote p {margin-bottom:.75em}
 }
 
 /* Plugins */
+#plugins .plugin {scroll-margin-top:50px}
 #plugins li form {margin:15px 5px}
 #plugins li form label {width:20em; width:40%}
 #addPlugin .warning {margin:0}
@@ -424,7 +433,6 @@ blockquote p {margin-bottom:.75em}
 #ftr ul {margin:0; padding:0; list-style-type:none}
 #ftr ul > li {float:left}
 #ftr ul > li a, #ftr ul > li form {margin:0 3px 3px 0; display:inline-block}
-#ftr .bar {display:none}
 #ftr p#copyright, #ftr p#stats {margin:0 0 3px 0}
 #ftr p#copyright {display:inline-block}
 #ftr p#stats {float:right}
@@ -488,7 +496,6 @@ a.buttonSmall {padding:0 5px; margin:0 0 10px; line-height:18px; text-decoration
 .c0 .hdr, .p .c0 .hdr, #palette .c0 {background:#ffffff} .c0 {border-color:#ffffff; background:#fff}
 
 /* Special properties */
-#ftr-content #forgotPassword, #ftr-content #startConversation {display:none}
 #settingsOther {padding:0 15px 12px}
 td.author, td.lastPost {max-width:95px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 #cInfo #saveTitleTags {display:none!important}
@@ -527,8 +534,6 @@ hr {display:block}
 .small #forumTitle {max-width:35vw}
 #editedBy, span.star0 {display:none}
 #bar {height:18px}
-#bar #user, #bar #startConversation {display:none}
-#bar #profile {display:initial}
 ul.fl, ul.fr {position:absolute}
 ul.fl {z-index:1}
 ul.fr {z-index:0; right:25px}
@@ -547,8 +552,6 @@ td.author, td.lastPost {display:none}
 @media only screen and (max-width:710px) {
 div#copyright {margin-top:0}
 ul.fl, ul.fr {white-space:nowrap}
-#bar .fr {display:none}
-#ftr .bar {display:block}
 }
 
 @media only screen and (max-width:620px) {
@@ -559,7 +562,6 @@ ul.fl, ul.fr {white-space:nowrap}
 #search.withStartConversation {padding-right:7.15em}
 #search .fr {margin-right:-7.15em; width:7.15em}
 #new {display:none}
-#ftr-content #startConversation {display:inline-block}
 #admin {margin-top:0; border-left:0; border-image:none; background:unset}
 #admin .menu {float:none; margin-top:0; margin-left:25px; margin-right:25px; padding:0; width:-webkit-fill-available}
 #admin .menu li {display:block; margin-right:0}
@@ -586,7 +588,7 @@ ul.fl, ul.fr {white-space:nowrap}
 .p.l {border-left-width:0}
 .p.r {border-right-width:0}
 .p.l div.avatar, .p.r div.avatar {display:none}
-.p.l .hdr .thumb, .p.r .hdr .thumb {display:initial}
+.p.l .hdr .thumb, .p.r .hdr .thumb {display:initial; clip-path:inset(0 0 3px)}
 #cPosts .p.r .hdr, #reply.r .hdr {padding-right:5px}
 #cPosts .p.r .hdr .thumb {margin-right:-5px}
 #allowed {margin-block-start:0; margin-bottom:0}
@@ -596,13 +598,13 @@ ul.fl, ul.fr {white-space:nowrap}
 /* Formatting controls */
 #sconvo .hdr {min-height:16px}
 .p .controls .formattingButtons {white-space:normal}
-#cPosts .p .hdr .controls:not(:empty) {float:none; clear:left; position:relative; overflow:overlay; margin:5px -5px -7px -10px; padding-top:4px; padding-bottom:4px}
+#cPosts .p .hdr .controls:not(:empty) {float:none; clear:left; overflow:overlay; margin:5px -5px -7px -10px; padding-top:4px; padding-bottom:4px}
 #cPosts .p .hdr .controls > a:first-child, #cPosts .p .hdr .controls > .dropdown:first-child > .dropdownToggle, #cPosts .deleted .hdr .controls span:first-child {margin-left:5px}
 #cPosts .p .hdr .controls .dropdown.alignRight > .dropdownMenu {text-align:left}
 #cPosts .p .hdr .controls .dropdown.alignRight > .dropdownMenu .button {-webkit-box-pack:start; -ms-flex-pack:start; justify-content:flex-start}
 #cPosts .p .hdr .controls .formattingButtons {margin-left:5px; margin-right:5px}
 #cPosts .p .hdr .controls .formattingButtons a:first-child {margin-left:0}
-#reply .controls {float:none; clear:none; overflow:overlay; margin:-1px 0 -3px 0; padding:0; background:inherit; box-shadow:none}
+#reply .controls {float:none; clear:none; overflow:overlay; margin:-5px 0 -7px 0; padding:4px 0; background:none; box-shadow:none}
 .p .hdr .pInfo {float:none}
 .p .hdr .pInfo::-webkit-scrollbar, #reply .controls::-webkit-scrollbar {display:none}
 #reply .formattingButtons {margin:0}
@@ -613,18 +615,12 @@ ul.fl, ul.fr {white-space:nowrap}
 .p.deleted .body, .p.hiddenPost .body {margin-top:5px}
 }
 
-@media only screen and (max-width:500px) {
-#bar #forgotPassword {display:none}
-#ftr-content #forgotPassword {display:inline-block}
-/* #login {padding-right:0; border-right:0} */
-#joinLink .button {margin-right:-20px}
-}
-
 @media only screen and (max-width:420px) {
 #addMember {width:5em}
 }
 
 @media only screen and (max-width:395px) {
+#bar .text {width:7em}
 #membersOnline .hdr span {display:none}
 #ftr p#stats {float:none}
 }

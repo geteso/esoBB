@@ -206,7 +206,7 @@ $language = array(
 "loginsPerMinute" => "Failed logins per minute",
 "logoInfo" => "On most skins, your forum logo appears near the title in the header of your forum. Your logo will be automatically resized to be 32 pixels high.",
 
-"Mark all conversations as read" => "Mark all conversations as read",
+"Mark all as read" => "Mark all as read",
 "Member" => "Member",
 "member online" => "member online",
 "Member-plural" => "Members",
@@ -325,6 +325,7 @@ $language = array(
 "Try again" => "Try again",
 "Type the letters you see" => "Type the letters you see in the image",
 
+"Unhide all posts" => "Unhide all posts",
 "Unlock" => "Unlock",
 "unread" => "unread",
 "Unstarred" => "Unstarred",
@@ -547,6 +548,8 @@ $messages=array(
 "emailTaken" => array("class" => "warning","message" => "There is already a member with this email address."),
 "emptyPost" => array("class" => "warning","message" => "Your post cannot be submitted with no content."),
 "emptyTitle" => array("class" => "warning","message" => "The title of your conversation may not be blank."),
+"fileUploadFailed" => array("class" => "warning","message" => "There was a problem uploading your file. Please try again."),
+"fileUploadTooBig" => array("class" => "warning","message" => "The file you are trying to upload is too big."),
 "forgotPassword" => array("class" => "info","message" => "If you have forgotten your password, we'll send you a link to a page where you can choose a new one. Please enter your email address (and check your spam folder if the email doesn't arrive within the next minute or two)."),
 "forumDescriptionError" => array("class" => "warning", "message" => "The description of your forum can't be blank, so make sure it's at least one character."),
 "forumTitleError" => array("class" => "warning", "message" => "The title of your forum can't be blank, so make sure it's at least one character."),

@@ -37,7 +37,7 @@ function init()
 	$this->eso->skin->registerView("feed.view.php", PATH_PLUGINS."/Feeds/feed.view.php");
 
 	// Add a language string and stylesheet.
-	$this->eso->addLanguage("RSS", "RSS");
+	$this->eso->addLanguage("RSS feed", "RSS feed");
 	$this->eso->addCSS("plugins/Feeds/feed.css");
 
 	// Add a hook to include autodiscovery <link> tags at render time via the head.
@@ -70,7 +70,7 @@ function addFeedButton($controller)
 	} else {
 		$link = makeLink("feed");
 	}
-	$this->eso->addToBar("right", "<a href='$link' id='rss' class='vl'><span class='button buttonSmall'><input type='submit' value='{$language["RSS"]}'></span></a>", 500);
+	$this->eso->addToBar("right", "<a href='$link' id='rss' class='vl'><span class='button buttonSmall'><input type='submit' value='{$language["RSS feed"]}'></span></a>", 500);
 }
 
 }
